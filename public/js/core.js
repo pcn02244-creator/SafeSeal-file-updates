@@ -758,8 +758,15 @@ async function loadMasterMap(batchDate) {
   const allJobs = await fetchMasterJobsBatch('order_no, po, sn, batch_date', batchDate);
   if (!allJobs.length) throw new Error('master_jobs에 데이터가 없습니다. 활성 배치를 확인하세요.');
 
-  const { data: shipData, error: shipErr } = await sb.from('shipments').select('po, ptn_no');
-  if (shipErr) throw new Error('shipments 조회 오류: ' + shipErr.message);
+  // shipments 전체 로드 — 1000건 초과 대비 페이지네이션
+  let shipData = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('shipments').select('po, ptn_no').range(from, from + 999);
+    if (error) throw new Error('shipments 조회 오류: ' + error.message);
+    if (!data || !data.length) break;
+    shipData.push(...data);
+    if (data.length < 1000) break;
+  }
 
   const pkgByPO = {};
   (shipData || []).forEach(s => {
