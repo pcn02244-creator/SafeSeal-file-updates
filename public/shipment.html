@@ -429,6 +429,7 @@
             <span class="status-dot bg-secondary" style="margin-left:6px"></span><span>PTN 미등록</span>
           </div>
         </div>
+        <div id="debug-banner" class="d-none"></div>
         <div id="po-list"></div>
       </div>
       <div class="d-flex justify-content-center gap-1 mt-3" id="pagination"></div>
@@ -1118,6 +1119,27 @@
         document.getElementById('pagination').innerHTML = '';
         return;
       }
+
+      // [DEBUG] 견적없음 첫 번째 PO 진단 — 화면 상단에 표시
+      try {
+        const _dg = document.getElementById('debug-banner');
+        if (_dg) {
+          const _noQ = filteredGrps.filter(g => !g.quotSource);
+          if (_noQ.length) {
+            const _g = _noQ[0];
+            const _amt = amtCache[_g.po];
+            _dg.innerHTML = `<div class="alert alert-warning mb-2 p-2" style="font-size:11px">
+              <b>[진단] 견적없음 ${_noQ.length}건 — 첫 번째 PO: ${_g.po}</b><br>
+              amtCache: ${_amt ? JSON.stringify(_amt).slice(0,80) : '없음'} |
+              shipment: ${_g.shipment ? '있음' : '없음'} |
+              ptn_no: ${_g.shipment?.ptn_no || 'null'} |
+              ptn_uploaded_at: ${_g.shipment?.ptn_uploaded_at || 'null'} |
+              isSHT: ${shtPoSet?.has(_g.po)}
+            </div>`;
+            _dg.classList.remove('d-none');
+          } else { _dg.classList.add('d-none'); }
+        }
+      } catch {}
 
       list.innerHTML = pageArr.map((g, i) => {
         const idx      = start + i;
