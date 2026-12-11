@@ -899,6 +899,11 @@
 
         let amtCache = (() => { try { return JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}'); } catch { return {}; } })();
 
+        // source 없는 구버전 amtCache 항목 보정 (SHT이면 'sht', 아니면 'auto')
+        for (const [po, entry] of Object.entries(amtCache)) {
+          if (entry && !entry.source) entry.source = shtPoSet.has(po) ? 'sht' : 'auto';
+        }
+
         // 다른 PC에서 생성한 auto 견적 금액 보충 (ext_quote_lines source_file='auto_quotation')
         try {
           const allPos = Object.keys(grpMap).filter(po => !amtCache[po]);
