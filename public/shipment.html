@@ -933,6 +933,24 @@
             : ((g.shipment?.ptn_uploaded_at || g.shipment?.ptn_no) && !shtPoSet.has(g.po) ? 'auto' : ''))),
         })).sort((a, b) => a.po.localeCompare(b.po));
 
+        // [DEBUG] quotSource 진단 — 견적없음인 PO 원인 출력
+        try {
+          const _noQuot = poGroups.filter(g => !g.quotSource);
+          if (_noQuot.length) {
+            console.group(`[quotSource 진단] 견적없음 ${_noQuot.length}건`);
+            console.table(_noQuot.slice(0, 20).map(g => ({
+              PO: g.po,
+              amtCache_po: amtCache[g.po] ? `${amtCache[g.po].source}/${amtCache[g.po].krw}` : '없음',
+              amtCache_sn: g.orders[0]?.sn ? (amtCache[g.orders[0].sn] ? `${amtCache[g.orders[0].sn].source}` : '없음') : '-',
+              isSHT: shtPoSet.has(g.po),
+              shipment: g.shipment ? '있음' : '없음',
+              ptn_no: g.shipment?.ptn_no || null,
+              ptn_uploaded_at: g.shipment?.ptn_uploaded_at || null,
+            })));
+            console.groupEnd();
+          }
+        } catch {}
+
         // [SHT-TRACE] DISPLAYED: 저장된 SHT 견적 PO가 출하관리 목록에 어떻게 보이는지
         try {
           const _sc = JSON.parse(localStorage.getItem('sht_quote_lines_cache') || '[]');
