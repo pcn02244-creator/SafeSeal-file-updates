@@ -897,7 +897,28 @@
           if (j.pn)     grpMap[po].pns.add(j.pn);
         });
 
-        const amtCache = (() => { try { return JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}'); } catch { return {}; } })();
+        let amtCache = (() => { try { return JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}'); } catch { return {}; } })();
+
+        // 다른 PC에서 생성한 auto 견적 금액 보충 (ext_quote_lines source_file='auto_quotation')
+        try {
+          const allPos = Object.keys(grpMap).filter(po => !amtCache[po]);
+          if (allPos.length > 0 && sb) {
+            const { data: eqlRows } = await sb.from('ext_quote_lines')
+              .select('po, unit_price, batch_date')
+              .in('po', allPos)
+              .eq('source_file', 'auto_quotation')
+              .order('batch_date', { ascending: false });
+            if (eqlRows && eqlRows.length > 0) {
+              const seen = new Set();
+              for (const r of eqlRows) {
+                if (r.po && !seen.has(r.po) && !amtCache[r.po]) {
+                  seen.add(r.po);
+                  amtCache[r.po] = { usd: 0, krw: r.unit_price || 0, source: 'auto' };
+                }
+              }
+            }
+          }
+        } catch {}
 
         poGroups = Object.values(grpMap).map(g => ({
           po:         g.po,
