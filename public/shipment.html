@@ -929,8 +929,8 @@
           quotSource: amtCache[g.po]?.source
             || (shtPoSet.has(g.po) ? 'sht'
             : (g.orders.some(o => o.sn && amtCache[o.sn]?.source === 'auto') ? 'auto'
-            // PTN 업로드됐고 SHT가 아닌 PO → 국내 처리
-            : (g.shipment?.ptn_uploaded_at && !shtPoSet.has(g.po) ? 'auto' : ''))),
+            // PTN 업로드됐고 SHT가 아닌 PO → 국내 처리 (ptn_uploaded_at 또는 ptn_no 중 하나라도 있으면)
+            : ((g.shipment?.ptn_uploaded_at || g.shipment?.ptn_no) && !shtPoSet.has(g.po) ? 'auto' : ''))),
         })).sort((a, b) => a.po.localeCompare(b.po));
 
         // [SHT-TRACE] DISPLAYED: 저장된 SHT 견적 PO가 출하관리 목록에 어떻게 보이는지
