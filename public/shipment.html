@@ -750,6 +750,7 @@
     let poGroups     = [];   // { po, tkmNos[], pns[], orders[], shipment }
     let filteredGrps = [];
     let selectedPos  = new Set();
+    let _dbgAmtCache = {}; // 진단용 amtCache 외부 참조
     let currentPage  = 1;
     const PAGE_SIZE  = 25;
     let ptnPdfText   = '';
@@ -899,6 +900,7 @@
         });
 
         let amtCache = (() => { try { return JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}'); } catch { return {}; } })();
+        _dbgAmtCache = amtCache;
 
         // source 없는 구버전 amtCache 항목 보정 (SHT이면 'sht', 아니면 'auto')
         for (const [po, entry] of Object.entries(amtCache)) {
@@ -1127,7 +1129,7 @@
           const _noQ = filteredGrps.filter(g => !g.quotSource);
           if (_noQ.length) {
             const _g = _noQ[0];
-            const _amt = amtCache[_g.po];
+            const _amt = _dbgAmtCache[_g.po];
             _dg.innerHTML = `<div class="alert alert-warning mb-2 p-2" style="font-size:11px">
               <b>[진단] 견적없음 ${_noQ.length}건 — 첫 번째 PO: ${_g.po}</b><br>
               amtCache: ${_amt ? JSON.stringify(_amt).slice(0,80) : '없음'} |
