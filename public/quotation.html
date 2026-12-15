@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261215B"></script>
+  <script src="js/core.js?v=20261215C"></script>
 
   <style>
     body { background: #f0f2f5; }
@@ -592,9 +592,18 @@
                 document.getElementById('path-error').classList.remove('d-none');
               } else {
                 console.warn('[auto-quotation] INSERT 오류:', insErr.message);
+                document.getElementById('path-error').innerHTML =
+                  `⚠️ <b>Supabase 저장 실패</b> — ${insErr.message}<br>`
+                  + `같은 PC에서는 거래명세서 금액이 표시되나, 다른 PC에서는 나타나지 않습니다.`;
+                document.getElementById('path-error').className = 'alert alert-warning mt-3 mb-0';
+                document.getElementById('path-error').classList.remove('d-none');
               }
             } else {
-              console.warn('[auto-quotation] PO 없음 — Supabase 저장 건너뜀 (견적 항목에 PO가 없습니다)');
+              console.warn('[auto-quotation] PO 없음 — Supabase 저장 건너뜀');
+              document.getElementById('path-error').innerHTML =
+                '⚠️ <b>견적 항목에 PO 없음</b> — Supabase 저장 건너뜀.<br>견적 PO 컬럼을 확인하세요.';
+              document.getElementById('path-error').className = 'alert alert-warning mt-3 mb-0';
+              document.getElementById('path-error').classList.remove('d-none');
             }
           }
         } catch(eAuto) { console.warn('[auto-quotation] Supabase 저장 실패:', eAuto.message); }

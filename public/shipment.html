@@ -13,7 +13,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
-  <script src="js/core.js?v=20261215A"></script>
+  <script src="js/core.js?v=20261215C"></script>
   <style>
     :root {
       --p:   #004E89;
@@ -1584,8 +1584,8 @@
             <span style="font-size:10px;color:#6c757d">캐시 키 예시(PO형식): ${sampleKeys}</span>${misses.length ? `<br><span style="font-size:10px;color:#dc3545">미매칭 PO: ${misses.join(', ')}</span>` : ''}`;
           status.className = hit > 0 ? 'small text-success fw-semibold' : 'small text-warning fw-semibold';
         } else {
-          status.textContent = '❌ 견적 금액 없음 — SHT 견적 탭에서 먼저 파일 업로드하세요';
-          status.className   = 'small text-danger fw-semibold';
+          status.textContent = '⚠️ 로컬 견적 캐시 없음 — Supabase에서 금액 보충 시도 중 (거래명세서 생성 화면 계속 진행)';
+          status.className   = 'small text-warning fw-semibold';
           quotAmounts = {};
         }
       } catch { quotAmounts = {}; }
@@ -1770,6 +1770,18 @@
           extQuoteLines = (eql || []).filter(l => l.unit_price > 0);
         }
       } catch(eqlErr) { console.warn('[buildPreview] ext_quote_lines 조회 실패:', eqlErr.message); }
+
+      // extQuoteLines 진단 (UI 표시 — 거래명세서 금액 미표시 원인 추적용)
+      {
+        const _diagEl = document.getElementById('stmt-quot-status');
+        if (_diagEl) {
+          const _autoL = extQuoteLines.filter(l => l.source_file === 'auto_quotation').length;
+          const _shtL  = extQuoteLines.filter(l => l.source_file !== 'auto_quotation').length;
+          _diagEl.innerHTML += `<br><span style="font-size:10px;color:#6c757d">`
+            + `ext_quote_lines: 자체 ${_autoL}건 / SHT ${_shtL}건 | quotAmounts 키 ${Object.keys(quotAmounts).length}개`
+            + `</span>`;
+        }
+      }
 
       // Supabase 없으면 localStorage 캐시로 대체
       if (extQuoteLines.length === 0) {

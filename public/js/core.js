@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261215B';
+const CORE_JS_VERSION = '20261215C';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -598,6 +598,41 @@ async function generateQuotation(mesFile, masterFile) {
     }
     localStorage.setItem('quotation_amounts_cache', JSON.stringify(amtCache));
   } catch (e) {}
+
+  // ── Supabase-only 견적: master_rows_cache에 견적 수주 보완 (buildMasterFillResult 호환) ──
+  // masterFile 없이 견적 생성 시, 견적 결과 수주번호를 master_rows_cache에 추가
+  // 기존 캐시 행은 수정하지 않고, 견적에만 있는 신규 수주번호만 append
+  if (!masterFile && quotation.length > 0) {
+    try {
+      const _batchDate = getActiveBatch();
+      const _mc = (() => {
+        try { return JSON.parse(localStorage.getItem('master_rows_cache') || '[]'); } catch { return []; }
+      })();
+      // buildMasterFillResult는 i=2부터 순회 → 헤더 슬롯 2개 보장
+      while (_mc.length < 2) _mc.push([]);
+      const _existOrd = new Set(_mc.slice(2).map(r => String(r[10]||'').trim()).filter(Boolean));
+      let _addCnt = 0;
+      for (const _q of quotation) {
+        if (!_q.수주번호 || _existOrd.has(_q.수주번호)) continue;
+        const _row = new Array(58).fill('');
+        _row[3]  = _q.customer || '';
+        _row[4]  = _q.fab      || '';
+        _row[6]  = _q.pn       || '';
+        _row[7]  = String(_q.sn    || '');
+        _row[8]  = String(_q.po    || '');
+        _row[9]  = String(_q.tkmNo || '');
+        _row[10] = _q.수주번호;
+        _row[19] = _batchDate;  // cln_date 필터 통과용 non-empty 값
+        _mc.push(_row);
+        _existOrd.add(_q.수주번호);
+        _addCnt++;
+      }
+      if (_addCnt > 0) {
+        localStorage.setItem('master_rows_cache', JSON.stringify(_mc));
+        console.log(`[generateQuotation] Supabase-only: master_rows_cache에 수주 ${_addCnt}건 추가 (batch: ${_batchDate})`);
+      }
+    } catch (_eMC) { console.warn('[generateQuotation] master_rows_cache 갱신 실패:', _eMC.message); }
+  }
 
   // 왜 필터에서 걸리는지 분석
   let dbgSkipNoClnDate = 0, dbgSkipDelivery = 0, dbgSkipNoOrder = 0;
