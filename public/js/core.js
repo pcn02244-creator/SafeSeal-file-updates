@@ -897,6 +897,9 @@ function calcMasterFillData(mesData, partsMap) {
 }
 
 async function buildMasterFillResult(mesFile, masterFile) {
+  console.log(`[buildMasterFillResult] 시작 — ver=${CORE_JS_VERSION} mesFile=${!!mesFile} masterFile=${!!masterFile}`);
+  console.log(`[buildMasterFillResult] mes_cache=${!!localStorage.getItem('mes_rows_cache')} master_cache=${!!localStorage.getItem('master_rows_cache')} active_batch=${getActiveBatch()}`);
+
   let mesRows;
   if (mesFile) {
     let mesWb;
@@ -906,8 +909,9 @@ async function buildMasterFillResult(mesFile, masterFile) {
     mesRows = allRows;
   } else {
     const cached = localStorage.getItem('mes_rows_cache');
-    if (!cached) throw new Error('MES 파일을 업로드해 주세요.');
+    if (!cached) throw new Error(`[v${CORE_JS_VERSION}] MES 파일을 업로드해 주세요. (mes_rows_cache 없음)`);
     mesRows = JSON.parse(cached);
+    console.log(`[buildMasterFillResult] MES 캐시 사용: ${mesRows.length}행`);
   }
 
   let masterRows;
