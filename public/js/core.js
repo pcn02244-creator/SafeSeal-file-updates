@@ -920,11 +920,24 @@ async function buildMasterFillResult(mesFile, masterFile) {
     if (cached) {
       masterRows = JSON.parse(cached);
     } else {
-      // 캐시 없음 → Supabase master_jobs에서 직접 로드 (견적을 마스터파일 없이 생성한 경우)
+      // 캐시 없음 → Supabase master_jobs에서 직접 로드
       const sbMf = getSB();
       if (!sbMf) throw new Error('마스터파일을 업로드해 주세요.');
-      const allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date');
-      if (!allMj || !allMj.length) throw new Error('마스터파일을 업로드해 주세요. (Supabase master_jobs 데이터 없음)');
+
+      // 1차: active_batch 기준 조회
+      let allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date');
+
+      // 2차: active_batch에 데이터 없으면 Supabase에서 가장 최근 배치 직접 조회
+      if (!allMj || !allMj.length) {
+        const { data: latestBatch } = await sbMf.from('master_jobs')
+          .select('batch_date').order('batch_date', { ascending: false }).limit(1);
+        if (latestBatch && latestBatch[0]?.batch_date) {
+          allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date', latestBatch[0].batch_date);
+        }
+      }
+
+      if (!allMj || !allMj.length) throw new Error('마스터파일을 업로드해 주세요. (master_jobs 데이터 없음)');
+
       // 가상 masterRows 구성 — 열 인덱스: 6=PN, 7=SN, 8=PO, 9=TKM, 10=order_no, 19=cln_date
       masterRows = [[], []]; // 더미 헤더 2행
       for (const job of allMj) {
