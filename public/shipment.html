@@ -1751,6 +1751,10 @@
         if (po) cacheByPO[po] = r;
       }
 
+      // auto_quotation_po_meta: Supabase-only 견적의 customer/fab/pn/sn 보완 소스
+      // master_rows_cache에 없는 PO(신규 or Supabase-only 생성)를 위해 견적 생성 시 저장됨
+      const autoPoMeta = (() => { try { return JSON.parse(localStorage.getItem('auto_quotation_po_meta') || '{}'); } catch { return {}; } })();
+
       // [Step 5] ext_quote_lines 기반 yjleeRows 구성 (quotation line 35건 기준)
       let extQuoteLines = [];
       try {
@@ -1760,6 +1764,9 @@
             .select('*')
             .in('po', [...selectedPos])
             .order('id');
+          // unit_price=0인 auto_quotation 항목: 공정단가 미설정 또는 조회 실패 가능성 경고
+          const zeroAuto = (eql || []).filter(l => l.source_file === 'auto_quotation' && !l.unit_price);
+          if (zeroAuto.length) console.warn('[거래명세서] unit_price=0 auto_quotation:', zeroAuto.map(l => l.po).join(', '), '— 공정단가 확인 필요');
           extQuoteLines = (eql || []).filter(l => l.unit_price > 0);
         }
       } catch(eqlErr) { console.warn('[buildPreview] ext_quote_lines 조회 실패:', eqlErr.message); }
@@ -1780,7 +1787,8 @@
       if (extQuoteLines.length > 0) {
         yjleeRows = extQuoteLines.map(line => {
           const po    = line.po || '';
-          const cr    = cacheByPO[po] || [];
+          const cr    = cacheByPO[po] || cacheByPO[po.toUpperCase()] || [];
+          const am    = autoPoMeta[po] || {};   // Supabase-only 견적 메타 (master_rows_cache 보완)
           const poGrp = (poGroups || []).find(g => g.po === po);
           const pkg_id = poGrp?.shipment?.ptn_no || '';   // PKG ID — 거래명세서 사용 금지
 
@@ -1791,21 +1799,26 @@
                       || poGrp?.orders?.find(o => o.tkm_no)?.tkm_no
                       || '';
 
+          // source: source_file 기반으로 실제 견적 유형 결정
+          // auto_quotation → 국내(auto), 그 외(SHT 파일 등) → sht
+          const lineSource = line.source_file === 'auto_quotation' ? 'auto' : 'sht';
+
           // [TKM Mapping Result]
-          console.log(`[TKM Mapping Result] PO: ${po} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${poGrp?.tkmNos?.[0]||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
+          console.log(`[TKM Mapping Result] PO: ${po} | source: ${lineSource} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${poGrp?.tkmNos?.[0]||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
 
           return {
-            no:       line.order_no || String(cr[0] || ''),
-            customer: String(cr[3] || ''),
-            fab:      String(cr[4] || ''),
+            no:       line.order_no || am.order_no || String(cr[0] || ''),
+            // customer/fab: autoPoMeta(Supabase-only 견적) → master_rows_cache → 빈값 순
+            customer: am.customer || String(cr[3] || ''),
+            fab:      am.fab      || String(cr[4] || ''),
             tool:     String(cr[5] || ''),
-            pn:       line.pn || String(cr[6] || ''),
-            sn:       line.sn || String(cr[7] || ''),
+            pn:       line.pn || am.pn || String(cr[6] || ''),
+            sn:       line.sn || am.sn || String(cr[7] || ''),
             po,
             tkm_no,
             usd:      '',
             krw:      line.unit_price || 0,
-            source:   'sht',
+            source:   lineSource,
           };
         });
         // [PTN Matching Result]
@@ -1820,12 +1833,13 @@
           console.log('  PTN 미매칭 PO   :', failPos.join(', '));
         }
       } else {
-        // fallback: poGroups 기반 (ext_quote_lines 없는 경우 — 국내 견적서 경로)
+        // fallback: poGroups 기반 (ext_quote_lines 없는 경우)
         yjleeRows = (poGroups || []).flatMap(g =>
           g.orders.filter(o => selectedPos.has(o.po || ''))
             .map(o => {
               const po     = o.po || '';
-              const cr     = cacheByPO[po] || [];
+              const cr     = cacheByPO[po] || cacheByPO[po.toUpperCase()] || [];
+              const am     = autoPoMeta[po] || {};   // Supabase-only 견적 메타
               const a      = quotAmounts[po] || quotAmounts[o.sn] || { usd: '', krw: '', source: '' };
               const poGrp  = (poGroups || []).find(g2 => g2.po === po);
               const pkg_id = poGrp?.shipment?.ptn_no || '';
@@ -1837,12 +1851,13 @@
 
               console.log(`[TKM Mapping Result] PO: ${po} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${o.tkm_no||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
               return {
-                no:       o.order_no   || String(cr[0]  || ''),
-                customer: String(cr[3] || ''),
-                fab:      String(cr[4] || ''),
+                no:       o.order_no   || am.order_no || String(cr[0]  || ''),
+                // customer/fab: autoPoMeta → master_rows_cache → 빈값 순
+                customer: am.customer || String(cr[3] || ''),
+                fab:      am.fab      || String(cr[4] || ''),
                 tool:     String(cr[5] || ''),
-                pn:       o.pn         || String(cr[6]  || ''),
-                sn:       o.sn         || String(cr[7]  || ''),
+                pn:       o.pn   || am.pn || String(cr[6]  || ''),
+                sn:       o.sn   || am.sn || String(cr[7]  || ''),
                 po,
                 tkm_no,
                 usd:      a.usd, krw: a.krw, source: a.source || '',

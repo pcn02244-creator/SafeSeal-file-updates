@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261215A"></script>
+  <script src="js/core.js?v=20261215B"></script>
 
   <style>
     body { background: #f0f2f5; }
@@ -598,6 +598,24 @@
             }
           }
         } catch(eAuto) { console.warn('[auto-quotation] Supabase 저장 실패:', eAuto.message); }
+
+        // auto_quotation_po_meta — 거래명세서 customer/fab/pn/sn 조회용 (master_rows_cache 보완)
+        // Supabase-only 모드에서 master_rows_cache에 없는 PO의 메타데이터 보존
+        try {
+          const existingMeta = (() => { try { return JSON.parse(localStorage.getItem('auto_quotation_po_meta') || '{}'); } catch { return {}; } })();
+          for (const q of data.quotation) {
+            if (!q.po) continue;
+            existingMeta[q.po] = {
+              customer: q.customer || '',
+              fab:      q.fab      || '',
+              pn:       q.pn       || '',
+              sn:       String(q.sn || ''),
+              order_no: q.수주번호  || '',
+            };
+          }
+          localStorage.setItem('auto_quotation_po_meta', JSON.stringify(existingMeta));
+        } catch {}
+
         if (data.summary.quotationCount === 0 && data.debug) {
           const d = data.debug;
           const issueText = Object.entries(d.issueBreakdown||{}).map(([k,v])=>`${k}: ${v}건`).join(' / ') || '없음';
