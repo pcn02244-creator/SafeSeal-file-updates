@@ -916,10 +916,29 @@ async function buildMasterFillResult(mesFile, masterFile) {
                      || masterWb.SheetNames[1] || masterWb.SheetNames[0];
     masterRows = XLSX.utils.sheet_to_json(masterWb.Sheets[msName], { header: 1, defval: '' });
   } else {
-    // 같은 PC에서 견적 생성 시 저장된 캐시 사용 (크로스 기기 아님)
     const cached = localStorage.getItem('master_rows_cache');
-    if (!cached) throw new Error('마스터파일을 업로드해 주세요. (캐시 없음 — 먼저 견적 생성 실행)');
-    masterRows = JSON.parse(cached);
+    if (cached) {
+      masterRows = JSON.parse(cached);
+    } else {
+      // 캐시 없음 → Supabase master_jobs에서 직접 로드 (견적을 마스터파일 없이 생성한 경우)
+      const sbMf = getSB();
+      if (!sbMf) throw new Error('마스터파일을 업로드해 주세요.');
+      const allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date');
+      if (!allMj || !allMj.length) throw new Error('마스터파일을 업로드해 주세요. (Supabase master_jobs 데이터 없음)');
+      // 가상 masterRows 구성 — 열 인덱스: 6=PN, 7=SN, 8=PO, 9=TKM, 10=order_no, 19=cln_date
+      masterRows = [[], []]; // 더미 헤더 2행
+      for (const job of allMj) {
+        if (!job.order_no) continue;
+        const row = new Array(58).fill('');
+        row[6]  = job.pn       || '';
+        row[7]  = job.sn       || '';
+        row[8]  = job.po       || '';
+        row[9]  = job.tkm_no   || '';
+        row[10] = job.order_no || '';
+        row[19] = job.cln_date || '';
+        masterRows.push(row);
+      }
+    }
   }
 
   // ── MES 헤더 행 + 컬럼 동적 탐색 (generateQuotation과 동일 로직) ──
