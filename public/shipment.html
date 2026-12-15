@@ -13,7 +13,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
-  <script src="js/core.js?v=20261215C"></script>
+  <script src="js/core.js?v=20261215D"></script>
   <style>
     :root {
       --p:   #004E89;
@@ -1796,75 +1796,66 @@
       // PTN 파싱 결과의 TKM No 맵 로드 (최우선 소스)
       const ptnTkmMap = (() => { try { return JSON.parse(localStorage.getItem('ptn_tkm_map') || '{}'); } catch { return {}; } })();
 
-      if (extQuoteLines.length > 0) {
-        yjleeRows = extQuoteLines.map(line => {
-          const po    = line.po || '';
-          const cr    = cacheByPO[po] || cacheByPO[po.toUpperCase()] || [];
-          const am    = autoPoMeta[po] || {};   // Supabase-only 견적 메타 (master_rows_cache 보완)
-          const poGrp = (poGroups || []).find(g => g.po === po);
-          const pkg_id = poGrp?.shipment?.ptn_no || '';   // PKG ID — 거래명세서 사용 금지
+      // Path 1: ext_quote_lines 기반 (SHT + 국내 auto_quotation 포함 PO)
+      const posInEql = new Set(extQuoteLines.map(l => l.po));
+      yjleeRows = extQuoteLines.map(line => {
+        const po    = line.po || '';
+        const cr    = cacheByPO[po] || cacheByPO[po.toUpperCase()] || [];
+        const am    = autoPoMeta[po] || {};
+        const poGrp = (poGroups || []).find(g => g.po === po);
+        const pkg_id = poGrp?.shipment?.ptn_no || '';
 
-          // TKM No 우선순위: PTN 파싱 결과 → master_jobs → 없음
-          // PKG ID(shipment.ptn_no)는 절대 사용하지 않음
-          const tkm_no = ptnTkmMap[po]
-                      || poGrp?.tkmNos?.[0]
-                      || poGrp?.orders?.find(o => o.tkm_no)?.tkm_no
-                      || '';
+        const tkm_no = ptnTkmMap[po]
+                    || poGrp?.tkmNos?.[0]
+                    || poGrp?.orders?.find(o => o.tkm_no)?.tkm_no
+                    || '';
 
-          // source: source_file 기반으로 실제 견적 유형 결정
-          // auto_quotation → 국내(auto), 그 외(SHT 파일 등) → sht
-          const lineSource = line.source_file === 'auto_quotation' ? 'auto' : 'sht';
+        const lineSource = line.source_file === 'auto_quotation' ? 'auto' : 'sht';
 
-          // [TKM Mapping Result]
-          console.log(`[TKM Mapping Result] PO: ${po} | source: ${lineSource} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${poGrp?.tkmNos?.[0]||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
+        console.log(`[TKM Mapping Result] PO: ${po} | source: ${lineSource} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${poGrp?.tkmNos?.[0]||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
 
-          return {
-            no:       line.order_no || am.order_no || String(cr[0] || ''),
-            // customer/fab: autoPoMeta(Supabase-only 견적) → master_rows_cache → 빈값 순
-            customer: am.customer || String(cr[3] || ''),
-            fab:      am.fab      || String(cr[4] || ''),
-            tool:     String(cr[5] || ''),
-            pn:       line.pn || am.pn || String(cr[6] || ''),
-            sn:       line.sn || am.sn || String(cr[7] || ''),
-            po,
-            tkm_no,
-            usd:      '',
-            krw:      line.unit_price || 0,
-            source:   lineSource,
-          };
-        });
-        // [PTN Matching Result]
-        const ptnOk   = yjleeRows.filter(r => r.tkm_no).length;
-        const ptnFail = yjleeRows.filter(r => !r.tkm_no).length;
-        console.log('[PTN Matching Result]');
-        console.log('  Quotation lines :', yjleeRows.length);
-        console.log('  PTN matched     :', ptnOk);
-        console.log('  PTN failed      :', ptnFail);
-        if (ptnFail > 0) {
-          const failPos = [...new Set(yjleeRows.filter(r => !r.tkm_no).map(r => r.po))];
-          console.log('  PTN 미매칭 PO   :', failPos.join(', '));
-        }
-      } else {
-        // fallback: poGroups 기반 (ext_quote_lines 없는 경우)
-        yjleeRows = (poGroups || []).flatMap(g =>
-          g.orders.filter(o => selectedPos.has(o.po || ''))
+        return {
+          no:       line.order_no || am.order_no || String(cr[0] || ''),
+          customer: am.customer || String(cr[3] || ''),
+          fab:      am.fab      || String(cr[4] || ''),
+          tool:     String(cr[5] || ''),
+          pn:       line.pn || am.pn || String(cr[6] || ''),
+          sn:       line.sn || am.sn || String(cr[7] || ''),
+          po,
+          tkm_no,
+          usd:      '',
+          krw:      line.unit_price || 0,
+          source:   lineSource,
+        };
+      });
+      // [PTN Matching Result]
+      const ptnOk   = yjleeRows.filter(r => r.tkm_no).length;
+      const ptnFail = yjleeRows.filter(r => !r.tkm_no).length;
+      console.log('[PTN Matching Result]');
+      console.log('  Quotation lines :', yjleeRows.length);
+      console.log('  PTN matched     :', ptnOk);
+      console.log('  PTN failed      :', ptnFail);
+      if (ptnFail > 0) {
+        const failPos = [...new Set(yjleeRows.filter(r => !r.tkm_no).map(r => r.po))];
+        console.log('  PTN 미매칭 PO   :', failPos.join(', '));
+      }
+
+      // Path 2: ext_quote_lines에 없는 선택 PO → quotAmounts 기반 보충
+      // 국내 견적 INSERT 실패 또는 SHT만 ext_quote_lines에 있는 경우 커버
+      const path2Pos = [...selectedPos].filter(p => !posInEql.has(p));
+      if (path2Pos.length > 0) {
+        const path2Set = new Set(path2Pos);
+        const path2Rows = (poGroups || []).flatMap(g =>
+          g.orders.filter(o => path2Set.has(o.po || ''))
             .map(o => {
               const po     = o.po || '';
               const cr     = cacheByPO[po] || cacheByPO[po.toUpperCase()] || [];
-              const am     = autoPoMeta[po] || {};   // Supabase-only 견적 메타
+              const am     = autoPoMeta[po] || {};
               const a      = quotAmounts[po] || quotAmounts[o.sn] || { usd: '', krw: '', source: '' };
-              const poGrp  = (poGroups || []).find(g2 => g2.po === po);
-              const pkg_id = poGrp?.shipment?.ptn_no || '';
-
-              // TKM No 우선순위: PTN 파싱 결과 → master_jobs → 없음 (PKG ID 사용 금지)
-              const tkm_no = ptnTkmMap[po]
-                          || o.tkm_no
-                          || String(cr[9] || '');
-
-              console.log(`[TKM Mapping Result] PO: ${po} | PKG ID: ${pkg_id||'(없음)'} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${o.tkm_no||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
+              const tkm_no = ptnTkmMap[po] || o.tkm_no || String(cr[9] || '');
+              console.log(`[TKM Mapping Result] PO: ${po} | PTN Parsed TKM: ${ptnTkmMap[po]||'(없음)'} | master_jobs TKM: ${o.tkm_no||'(없음)'} | Selected: ${tkm_no||'(없음)'}`);
               return {
                 no:       o.order_no   || am.order_no || String(cr[0]  || ''),
-                // customer/fab: autoPoMeta → master_rows_cache → 빈값 순
                 customer: am.customer || String(cr[3] || ''),
                 fab:      am.fab      || String(cr[4] || ''),
                 tool:     String(cr[5] || ''),
@@ -1876,8 +1867,12 @@
               };
             })
         );
-        console.log('[buildPreview] fallback: poGroups 기반', yjleeRows.length, '건 (ext_quote_lines 없음)');
+        if (path2Rows.length > 0) {
+          yjleeRows = [...yjleeRows, ...path2Rows];
+          console.log(`[buildPreview] Path 2 보충: ${path2Rows.length}건 (quotAmounts 기반, ext_quote_lines 미포함 PO: ${path2Pos.join(', ')})`);
+        }
       }
+      if (!posInEql.size) console.log('[buildPreview] ext_quote_lines 없음 → 전체 quotAmounts 기반');
 
       const tbody = document.getElementById('stmt-preview-tbody');
       if (!yjleeRows.length) {
@@ -1910,9 +1905,7 @@
       if (shtCnt)  parts.push(`SHT ${shtCnt}건`);
       if (autoCnt) parts.push(`자체 ${autoCnt}건`);
       if (noneCnt) parts.push(`미분류 ${noneCnt}건`);
-      const srcLabel = extQuoteLines.length > 0
-        ? `견적라인 ${yjleeRows.length}건(ext_quote_lines)`
-        : `마스터잡 ${yjleeRows.length}건(poGroups)`;
+      const srcLabel = `총 ${yjleeRows.length}건 (EQL:${posInEql.size}건 / 보충:${path2Pos.length}건)`;
       document.getElementById('stmt-type-summary').textContent =
         parts.length ? `[${srcLabel}] ${parts.join(' / ')}` : `[${srcLabel}]`;
 

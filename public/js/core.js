@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261215C';
+const CORE_JS_VERSION = '20261215D';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -599,37 +599,56 @@ async function generateQuotation(mesFile, masterFile) {
     localStorage.setItem('quotation_amounts_cache', JSON.stringify(amtCache));
   } catch (e) {}
 
-  // ── Supabase-only 견적: master_rows_cache에 견적 수주 보완 (buildMasterFillResult 호환) ──
-  // masterFile 없이 견적 생성 시, 견적 결과 수주번호를 master_rows_cache에 추가
-  // 기존 캐시 행은 수정하지 않고, 견적에만 있는 신규 수주번호만 append
+  // ── Supabase-only 견적: master_rows_cache 견적 데이터 갱신 (buildMasterFillResult 호환) ──
+  // 기존 행(같은 수주번호) → 견적 최신 PN/SN/PO/TKM으로 업데이트 + cln_date 미설정 시 채우기
+  // 신규 행(캐시에 없는 수주번호) → 합성 행 추가
   if (!masterFile && quotation.length > 0) {
     try {
       const _batchDate = getActiveBatch();
       const _mc = (() => {
         try { return JSON.parse(localStorage.getItem('master_rows_cache') || '[]'); } catch { return []; }
       })();
-      // buildMasterFillResult는 i=2부터 순회 → 헤더 슬롯 2개 보장
       while (_mc.length < 2) _mc.push([]);
-      const _existOrd = new Set(_mc.slice(2).map(r => String(r[10]||'').trim()).filter(Boolean));
-      let _addCnt = 0;
-      for (const _q of quotation) {
-        if (!_q.수주번호 || _existOrd.has(_q.수주번호)) continue;
-        const _row = new Array(58).fill('');
-        _row[3]  = _q.customer || '';
-        _row[4]  = _q.fab      || '';
-        _row[6]  = _q.pn       || '';
-        _row[7]  = String(_q.sn    || '');
-        _row[8]  = String(_q.po    || '');
-        _row[9]  = String(_q.tkmNo || '');
-        _row[10] = _q.수주번호;
-        _row[19] = _batchDate;  // cln_date 필터 통과용 non-empty 값
-        _mc.push(_row);
-        _existOrd.add(_q.수주번호);
-        _addCnt++;
+
+      // 수주번호 → 행 인덱스 맵 (기존 행 업데이트용)
+      const _ordToIdx = {};
+      for (let _i = 2; _i < _mc.length; _i++) {
+        const _ono = String(_mc[_i][10] || '').trim();
+        if (_ono) _ordToIdx[_ono] = _i;
       }
-      if (_addCnt > 0) {
+
+      let _addCnt = 0, _updCnt = 0;
+      for (const _q of quotation) {
+        if (!_q.수주번호) continue;
+        const _existIdx = _ordToIdx[_q.수주번호];
+        if (_existIdx !== undefined) {
+          // 기존 행: 견적 최신 데이터로 업데이트 (stale data 방지)
+          const _r = _mc[_existIdx];
+          if (_q.pn)    _r[6]  = _q.pn;
+          if (_q.sn)    _r[7]  = String(_q.sn);
+          if (_q.po)    _r[8]  = String(_q.po);
+          if (_q.tkmNo) _r[9]  = String(_q.tkmNo);
+          if (!String(_r[19] || '').trim()) _r[19] = _batchDate;
+          _updCnt++;
+        } else {
+          // 신규 행: 합성 행 추가
+          const _row = new Array(58).fill('');
+          _row[3]  = _q.customer || '';
+          _row[4]  = _q.fab      || '';
+          _row[6]  = _q.pn       || '';
+          _row[7]  = String(_q.sn    || '');
+          _row[8]  = String(_q.po    || '');
+          _row[9]  = String(_q.tkmNo || '');
+          _row[10] = _q.수주번호;
+          _row[19] = _batchDate;
+          _mc.push(_row);
+          _ordToIdx[_q.수주번호] = _mc.length - 1;
+          _addCnt++;
+        }
+      }
+      if (_addCnt > 0 || _updCnt > 0) {
         localStorage.setItem('master_rows_cache', JSON.stringify(_mc));
-        console.log(`[generateQuotation] Supabase-only: master_rows_cache에 수주 ${_addCnt}건 추가 (batch: ${_batchDate})`);
+        console.log(`[generateQuotation] master_rows_cache 갱신: 신규 ${_addCnt}건, 업데이트 ${_updCnt}건 (batch: ${_batchDate})`);
       }
     } catch (_eMC) { console.warn('[generateQuotation] master_rows_cache 갱신 실패:', _eMC.message); }
   }
@@ -999,6 +1018,39 @@ async function buildMasterFillResult(mesFile, masterFile) {
         masterRows.push(row);
       }
     }
+  }
+
+  // ── masterFile 없을 때: ext_quote_lines auto_quotation에서 미포함 견적 PO 보충 ──
+  // master_rows_cache 또는 master_jobs에 없는 견적 수주번호를 Supabase에서 직접 보충
+  if (!masterFile) {
+    try {
+      const sbSup = getSB();
+      if (sbSup) {
+        const supBatch = getActiveBatch();
+        const { data: autoEql } = await sbSup.from('ext_quote_lines')
+          .select('order_no, pn, sn, po, batch_date')
+          .eq('source_file', 'auto_quotation')
+          .eq('batch_date', supBatch);
+        if (autoEql && autoEql.length > 0) {
+          while (masterRows.length < 2) masterRows.push([]);
+          const existOrd = new Set(masterRows.slice(2).map(r => String(r[10]||'').trim()).filter(Boolean));
+          let supCnt = 0;
+          for (const eql of autoEql) {
+            if (!eql.order_no || existOrd.has(eql.order_no)) continue;
+            const row = new Array(58).fill('');
+            row[6]  = eql.pn  || '';
+            row[7]  = eql.sn  || '';
+            row[8]  = eql.po  || '';
+            row[10] = eql.order_no;
+            row[19] = supBatch;
+            masterRows.push(row);
+            existOrd.add(eql.order_no);
+            supCnt++;
+          }
+          if (supCnt > 0) console.log(`[buildMasterFillResult] ext_quote_lines 보충: ${supCnt}건 추가 (batch: ${supBatch})`);
+        }
+      }
+    } catch (_eSup) { console.warn('[buildMasterFillResult] ext_quote_lines 보충 실패:', _eSup.message); }
   }
 
   // ── MES 헤더 행 + 컬럼 동적 탐색 (generateQuotation과 동일 로직) ──
