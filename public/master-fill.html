@@ -11,7 +11,10 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261215A"></script>
+  <script>
+    // Date.now() 타임스탬프로 항상 최신 core.js 강제 로드
+    (function(){var s=document.createElement('script');s.src='js/core.js?t='+Date.now();document.head.appendChild(s);})();
+  </script>
   <style>
     body { background:#f0f2f5; }
     .stat-card { background:#fff; border-radius:10px; border-left:4px solid #dee2e6;
@@ -199,6 +202,18 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
+      // core.js 버전 진단 배너
+      setTimeout(() => {
+        const ver = (typeof CORE_JS_VERSION !== 'undefined') ? CORE_JS_VERSION : '???';
+        const hasMes2    = !!localStorage.getItem('mes_rows_cache');
+        const hasMaster2 = !!localStorage.getItem('master_rows_cache');
+        const activeBatch = (typeof getActiveBatch === 'function') ? getActiveBatch() : '???';
+        const banner = document.createElement('div');
+        banner.style = 'position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font-size:11px;padding:4px 12px;z-index:9999;font-family:monospace';
+        banner.textContent = `core.js=${ver} | mes_cache=${hasMes2?'✓':'✗'} | master_cache=${hasMaster2?'✓':'✗'} | active_batch=${activeBatch}`;
+        document.body.appendChild(banner);
+      }, 500);
+
       await initData();
       // 캐시 상태 표시
       const hasMes    = !!localStorage.getItem('mes_rows_cache');
