@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216E';
+const CORE_JS_VERSION = '20261216F';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -1007,8 +1007,9 @@ async function buildMasterFillResult(mesFile, masterFile) {
       row[8]  = job.po       || '';
       row[9]  = job.tkm_no   || '';
       row[10] = job.order_no || '';
-      // Supabase-only 견적은 cln_date=null → activeBatch로 채워서 필터 통과
-      row[19] = job.cln_date || activeBatchForFill || latestBatchDate;
+      // cln_date=null이면 '' — CLN Finish Date 없는 행은 업데이트 대상 제외
+      row[19] = job.cln_date || '';
+      // row[20]은 '' (Delivery Date — Supabase에 미저장, 비어있는 것으로 처리)
       masterRows.push(row);
     }
   }
@@ -1035,7 +1036,7 @@ async function buildMasterFillResult(mesFile, masterFile) {
             row[7]  = eql.sn  || '';
             row[8]  = eql.po  || '';
             row[10] = eql.order_no;
-            row[19] = supBatch;
+            row[19] = '';  // ext_quote_lines 보충 행은 CLN Finish Date 없음 → 업데이트 대상 제외
             masterRows.push(row);
             existOrd.add(eql.order_no);
             supCnt++;
@@ -1185,7 +1186,8 @@ async function buildMasterFillResult(mesFile, masterFile) {
 
     // 업데이트 가능 여부: cln_date 있어야 하고 delivery 없어야 함 (매칭과 별도 판단)
     if (!matched.clnDate || matched.delivery) {
-      noMesMatch.push({ ...rowInfo, reason: 'NOT_ELIGIBLE' });
+      const eligReason = !matched.clnDate ? 'NOT_ELIGIBLE_NO_CLN' : 'NOT_ELIGIBLE_HAS_DELIVERY';
+      noMesMatch.push({ ...rowInfo, reason: eligReason });
       continue;
     }
 
@@ -1267,10 +1269,11 @@ async function buildMasterFillResult(mesFile, masterFile) {
       toUpdate: updates.length, alreadyFilled: alreadyFilled.length,
       noMesMatch: noMesMatch.length, wipeShtSkipped: wipeShtSkipped.length,
       noMesMatchDetail: {
-        SN_MISSING:   noMesMatch.filter(r => r.reason === 'SN_MISSING').length,
-        NO_MATCH:     noMesMatch.filter(r => r.reason === 'NO_MATCH').length,
-        DUPLICATE:    noMesMatch.filter(r => r.reason === 'DUPLICATE').length,
-        NOT_ELIGIBLE: noMesMatch.filter(r => r.reason === 'NOT_ELIGIBLE').length,
+        SN_MISSING:              noMesMatch.filter(r => r.reason === 'SN_MISSING').length,
+        NO_MATCH:                noMesMatch.filter(r => r.reason === 'NO_MATCH').length,
+        DUPLICATE:               noMesMatch.filter(r => r.reason === 'DUPLICATE').length,
+        NOT_ELIGIBLE_NO_CLN:     noMesMatch.filter(r => r.reason === 'NOT_ELIGIBLE_NO_CLN').length,
+        NOT_ELIGIBLE_HAS_DELIVERY: noMesMatch.filter(r => r.reason === 'NOT_ELIGIBLE_HAS_DELIVERY').length,
       },
     },
     updates, alreadyFilled, noMesMatch, wipeShtSkipped,

@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261216E"></script>
+  <script src="js/core.js?v=20261216F"></script>
   <style>
     body { background:#f0f2f5; }
     .stat-card { background:#fff; border-radius:10px; border-left:4px solid #dee2e6;
@@ -202,10 +202,11 @@
       if (detailEl) {
         if (s.noMesMatch > 0) {
           const parts = [];
-          if (d.NOT_ELIGIBLE) parts.push(`날짜조건 ${d.NOT_ELIGIBLE}`);
-          if (d.NO_MATCH)     parts.push(`매칭없음 ${d.NO_MATCH}`);
-          if (d.DUPLICATE)    parts.push(`중복 ${d.DUPLICATE}`);
-          if (d.SN_MISSING)   parts.push(`SN없음 ${d.SN_MISSING}`);
+          if (d.NOT_ELIGIBLE_NO_CLN)       parts.push(`CLN없음 ${d.NOT_ELIGIBLE_NO_CLN}`);
+          if (d.NOT_ELIGIBLE_HAS_DELIVERY) parts.push(`납기완료 ${d.NOT_ELIGIBLE_HAS_DELIVERY}`);
+          if (d.NO_MATCH)                  parts.push(`매칭없음 ${d.NO_MATCH}`);
+          if (d.DUPLICATE)                 parts.push(`중복 ${d.DUPLICATE}`);
+          if (d.SN_MISSING)                parts.push(`SN없음 ${d.SN_MISSING}`);
           detailEl.innerHTML = parts.map(p => `<span style="display:block">${p}</span>`).join('');
         } else {
           detailEl.innerHTML = '';
@@ -289,7 +290,11 @@
         const labelMap = { alreadyFilled:'이미 입력됨', noMesMatch:'마스터 미매칭', wipeShtSkipped:'WIPE DOWN+SHT 제외' };
         document.getElementById('preview-count').textContent = `${list.length.toLocaleString()}건 (${labelMap[category]})`;
         if (!list.length) { tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4">${labelMap[category]} 항목이 없습니다.</td></tr>`; return; }
-        const reasonLabel = { NOT_ELIGIBLE:'날짜조건 미충족', NO_MATCH:'매칭 없음', DUPLICATE:'중복 후보', SN_MISSING:'SN 없음' };
+        const reasonLabel = {
+          NOT_ELIGIBLE_NO_CLN:'CLN Finish Date 없음',
+          NOT_ELIGIBLE_HAS_DELIVERY:'Delivery Date 있음(납기완료)',
+          NO_MATCH:'반출번호+SN 미매칭', DUPLICATE:'중복 후보', SN_MISSING:'SN 없음'
+        };
         tbody.innerHTML = list.map(u => `<tr>
           <td class="ps-3 text-muted small">${u.excelRow||'-'}</td>
           <td class="font-monospace small">${u.orderNo}</td>
