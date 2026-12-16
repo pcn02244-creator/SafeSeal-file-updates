@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216C';
+const CORE_JS_VERSION = '20261216D';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -1106,6 +1106,21 @@ async function buildMasterFillResult(mesFile, masterFile) {
     console.warn('[buildMasterFillResult] partsMap이 비어 있음 — DB.parts.get() 반환값:', parts.length, '건');
   }
 
+  // 헤더 행 로그 출력 — r[7]/r[10]/r[19]/r[20]이 실제 Excel 헤더와 일치하는지 콘솔에서 확인
+  {
+    const hdrRow = masterRows[1] || masterRows[0] || [];
+    console.log('[buildMasterFillResult] Master Excel 컬럼 매핑 확인:',
+      `r[6]="${String(hdrRow[6]||'').trim()}"`,  // 기대: PN
+      `r[7]="${String(hdrRow[7]||'').trim()}"`,  // 기대: SN
+      `r[8]="${String(hdrRow[8]||'').trim()}"`,  // 기대: PO
+      `r[9]="${String(hdrRow[9]||'').trim()}"`,  // 기대: TKM No
+      `r[10]="${String(hdrRow[10]||'').trim()}"`, // 기대: 반출번호/수주번호
+      `r[15]="${String(hdrRow[15]||'').trim()}"`, // 기대: SHT 여부
+      `r[19]="${String(hdrRow[19]||'').trim()}"`, // 기대: CLN Finish Date
+      `r[20]="${String(hdrRow[20]||'').trim()}"`, // 기대: Delivery Date
+    );
+  }
+
   const COL = { AT:45,AU:46,AV:47,AW:48,AX:49,AY:50,AZ:51,BA:52,BB:53,BC:54,BD:55,BE:56,BF:57 };
   const updates=[], alreadyFilled=[], noMesMatch=[], wipeShtSkipped=[];
 
@@ -1243,6 +1258,12 @@ async function buildMasterFillResult(mesFile, masterFile) {
       totalMesCompleted: Object.keys(mesBySn).length,
       toUpdate: updates.length, alreadyFilled: alreadyFilled.length,
       noMesMatch: noMesMatch.length, wipeShtSkipped: wipeShtSkipped.length,
+      noMesMatchDetail: {
+        SN_MISSING:   noMesMatch.filter(r => r.reason === 'SN_MISSING').length,
+        NO_MATCH:     noMesMatch.filter(r => r.reason === 'NO_MATCH').length,
+        DUPLICATE:    noMesMatch.filter(r => r.reason === 'DUPLICATE').length,
+        NOT_ELIGIBLE: noMesMatch.filter(r => r.reason === 'NOT_ELIGIBLE').length,
+      },
     },
     updates, alreadyFilled, noMesMatch, wipeShtSkipped,
   };

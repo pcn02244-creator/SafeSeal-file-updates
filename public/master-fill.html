@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261216C"></script>
+  <script src="js/core.js?v=20261216D"></script>
   <style>
     body { background:#f0f2f5; }
     .stat-card { background:#fff; border-radius:10px; border-left:4px solid #dee2e6;
@@ -116,6 +116,7 @@
         <div class="stat-card clickable" style="border-left-color:#ea4335;min-width:140px;flex:1" onclick="filterTable('noMesMatch')" id="card-nomatch">
           <div class="stat-val text-danger" id="s-nomatch"></div>
           <div class="stat-lbl">마스터 미매칭</div>
+          <div id="s-nomatch-detail" class="mt-1" style="font-size:.68rem;color:#6c757d;line-height:1.5"></div>
         </div>
         <div class="stat-card clickable" style="border-left-color:#6c757d;min-width:140px;flex:1" onclick="filterTable('wipeShtSkipped')" id="card-sht">
           <div class="stat-val text-secondary" id="s-sht"></div>
@@ -194,6 +195,17 @@
       document.getElementById('s-filled').textContent  = s.alreadyFilled.toLocaleString();
       document.getElementById('s-nomatch').textContent = s.noMesMatch.toLocaleString();
       document.getElementById('s-sht').textContent     = (s.wipeShtSkipped||0).toLocaleString();
+      // 미매칭 reason별 세부 건수
+      const d = s.noMesMatchDetail || {};
+      const detailEl = document.getElementById('s-nomatch-detail');
+      if (detailEl && s.noMesMatch > 0) {
+        const parts = [];
+        if (d.NOT_ELIGIBLE) parts.push(`날짜조건 ${d.NOT_ELIGIBLE}`);
+        if (d.NO_MATCH)     parts.push(`매칭없음 ${d.NO_MATCH}`);
+        if (d.DUPLICATE)    parts.push(`중복 ${d.DUPLICATE}`);
+        if (d.SN_MISSING)   parts.push(`SN없음 ${d.SN_MISSING}`);
+        detailEl.innerHTML = parts.map(p => `<span style="display:block">${p}</span>`).join('');
+      }
       document.getElementById('results').classList.remove('d-none');
       filterTable('updates');
     }
@@ -272,14 +284,16 @@
         const labelMap = { alreadyFilled:'이미 입력됨', noMesMatch:'마스터 미매칭', wipeShtSkipped:'WIPE DOWN+SHT 제외' };
         document.getElementById('preview-count').textContent = `${list.length.toLocaleString()}건 (${labelMap[category]})`;
         if (!list.length) { tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4">${labelMap[category]} 항목이 없습니다.</td></tr>`; return; }
+        const reasonLabel = { NOT_ELIGIBLE:'날짜조건 미충족', NO_MATCH:'매칭 없음', DUPLICATE:'중복 후보', SN_MISSING:'SN 없음' };
         tbody.innerHTML = list.map(u => `<tr>
           <td class="ps-3 text-muted small">${u.excelRow||'-'}</td>
           <td class="font-monospace small">${u.orderNo}</td>
           <td class="font-monospace small">${u.pn||'-'}</td>
           <td class="font-monospace small">${u.sn||'-'}</td>
           <td colspan="8" class="text-muted small">
-            ${category==='alreadyFilled' ? `기존값: <strong>${u.existingProcess}</strong>` :
-              category==='wipeShtSkipped' ? `공정: ${u.process||'-'} / P열 SHT → 제외` : '—'}
+            ${category==='alreadyFilled'  ? `기존값: <strong>${u.existingProcess}</strong>` :
+              category==='wipeShtSkipped' ? `공정: ${u.process||'-'} / P열 SHT → 제외` :
+              category==='noMesMatch'     ? `<span class="badge bg-secondary">${reasonLabel[u.reason]||u.reason||'—'}</span>${u.clnDate?' / CLN: '+u.clnDate:''}` : '—'}
           </td>
         </tr>`).join('');
       }
