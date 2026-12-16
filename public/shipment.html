@@ -13,7 +13,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
-  <script src="js/core.js?v=20261216B"></script>
+  <script src="js/core.js?v=20261216C"></script>
   <style>
     :root {
       --p:   #004E89;
@@ -1758,19 +1758,24 @@
       // master_rows_cache에 없는 PO(신규 or Supabase-only 생성)를 위해 견적 생성 시 저장됨
       const autoPoMeta = (() => { try { return JSON.parse(localStorage.getItem('auto_quotation_po_meta') || '{}'); } catch { return {}; } })();
 
-      // [Step 5] ext_quote_lines 기반 yjleeRows 구성 (quotation line 35건 기준)
+      // [Step 5] ext_quote_lines 기반 yjleeRows 구성
       let extQuoteLines = [];
       try {
         const sbQ = getSB();
+        console.log(`[거래명세서 Step5] selectedPos: ${[...selectedPos].join(', ')} (${selectedPos.size}건) | Supabase: ${sbQ ? '연결됨' : '없음'}`);
         if (sbQ && selectedPos.size) {
-          const { data: eql } = await sbQ.from('ext_quote_lines')
+          const { data: eql, error: eqlErr2 } = await sbQ.from('ext_quote_lines')
             .select('*')
             .in('po', [...selectedPos])
             .order('id');
+          if (eqlErr2) console.warn('[거래명세서 Step5] ext_quote_lines 조회 오류:', eqlErr2.message);
+          console.log(`[거래명세서 Step5] ext_quote_lines 조회 결과: ${(eql||[]).length}건 (unit_price>0: ${(eql||[]).filter(l=>l.unit_price>0).length}건)`);
           // unit_price=0인 auto_quotation 항목: 공정단가 미설정 또는 조회 실패 가능성 경고
           const zeroAuto = (eql || []).filter(l => l.source_file === 'auto_quotation' && !l.unit_price);
           if (zeroAuto.length) console.warn('[거래명세서] unit_price=0 auto_quotation:', zeroAuto.map(l => l.po).join(', '), '— 공정단가 확인 필요');
           extQuoteLines = (eql || []).filter(l => l.unit_price > 0);
+        } else if (!selectedPos.size) {
+          console.warn('[거래명세서 Step5] selectedPos가 비어있음 — 체크박스 선택 여부 확인 필요');
         }
       } catch(eqlErr) { console.warn('[buildPreview] ext_quote_lines 조회 실패:', eqlErr.message); }
 
@@ -1781,7 +1786,7 @@
           const _autoL = extQuoteLines.filter(l => l.source_file === 'auto_quotation').length;
           const _shtL  = extQuoteLines.filter(l => l.source_file !== 'auto_quotation').length;
           _diagEl.innerHTML += `<br><span style="font-size:10px;color:#6c757d">`
-            + `ext_quote_lines: 자체 ${_autoL}건 / SHT ${_shtL}건 | quotAmounts 키 ${Object.keys(quotAmounts).length}개`
+            + `[Step5] selectedPos:${selectedPos.size}건 | ext_quote_lines: 자체 ${_autoL}건 / SHT ${_shtL}건 | quotAmounts 키 ${Object.keys(quotAmounts).length}개`
             + `</span>`;
         }
       }
