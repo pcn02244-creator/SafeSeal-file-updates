@@ -1,0 +1,1845 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>견적 생성 - 파트 단가 관리 시스템</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="style.css" rel="stylesheet">
+  <script src="js/supabase.umd.js?v=2385"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="js/core.js?v=20260709A"></script>
+
+  <style>
+    body { background: #f0f2f5; }
+
+    /* ── 드래그앤드롭 존 ── */
+    .drop-zone {
+      border: 2px dashed #adb5bd; border-radius: 10px;
+      padding: 28px 20px; text-align: center; cursor: pointer;
+      transition: border-color .2s, background .2s;
+      background: #fafbfc;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #1a73e8; background: #eef4ff;
+    }
+    .drop-zone.has-file {
+      border-color: #28a745; background: #f0fff4;
+    }
+    .drop-zone input[type=file] { display: none; }
+
+    /* ── 공정 배지 ── */
+    .proc-wipe  { background:#6c757d; color:#fff; padding:3px 10px; border-radius:20px; font-size:.78rem; font-weight:600; }
+    .proc-chem  { background:#1a73e8; color:#fff; padding:3px 10px; border-radius:20px; font-size:.78rem; font-weight:600; }
+    .proc-refurb{ background:#e8710a; color:#fff; padding:3px 10px; border-radius:20px; font-size:.78rem; font-weight:600; }
+
+    /* ── 요약 카드 ── */
+    .stat-card {
+      background:#fff; border-radius:10px;
+      border-left:4px solid #dee2e6;
+      box-shadow:0 1px 4px rgba(0,0,0,.07);
+      padding:14px 16px;
+      transition:transform .15s, box-shadow .15s;
+    }
+    .stat-card.clickable { cursor:pointer; }
+    .stat-card.clickable:hover { transform:translateY(-2px); box-shadow:0 4px 14px rgba(0,0,0,.13); }
+    .stat-card.active { box-shadow:0 4px 14px rgba(0,0,0,.2); outline:2px solid #1a73e8; }
+    .stat-val { font-size:1.5rem; font-weight:700; line-height:1.2; }
+    .stat-lbl { font-size:.76rem; color:#6c757d; margin-top:3px; }
+
+    /* ── 테이블 ── */
+    .q-row { cursor:pointer; }
+    .q-row:hover td { background:#eef2ff !important; }
+    .row-chem  td:first-child { border-left:3px solid #1a73e8; }
+    .row-refurb td:first-child { border-left:3px solid #e8710a; }
+    .row-wipe  td:first-child { border-left:3px solid #adb5bd; }
+
+    /* ── 필터 바 ── */
+    .filter-wrap { background:#fff; border-bottom:1px solid #e9ecef; padding:10px 16px; }
+
+    /* ── 모달 ── */
+    .info-tile { background:#f8f9fa; border-radius:8px; padding:10px 14px; text-align:center; }
+    .info-tile .t-lbl { font-size:.7rem; color:#9aa5b4; text-transform:uppercase; letter-spacing:.05em; }
+    .info-tile .t-val { font-size:.95rem; font-weight:600; margin-top:2px; }
+    .sec-title { font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:#9aa5b4; font-weight:700; margin:16px 0 8px; }
+
+    /* ── 페이지네이션 ── */
+    .page-btn { border:1px solid #dee2e6; background:#fff; border-radius:6px; padding:4px 12px; font-size:.84rem; cursor:pointer; }
+    .page-btn:hover { background:#f0f2f5; }
+    .page-btn.active { background:#1a73e8; color:#fff; border-color:#1a73e8; }
+    .page-btn:disabled { opacity:.4; cursor:not-allowed; }
+
+    /* ── 견적 탭 ── */
+    .q-tab-nav { display:flex; gap:0; border-bottom:2px solid #dee2e6; margin-bottom:24px; }
+    .q-tab-btn { display:flex; align-items:center; gap:6px; padding:10px 20px; font-size:13px; font-weight:600; color:#6c757d; background:none; border:none; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-2px; transition:.15s; white-space:nowrap; }
+    .q-tab-btn.active { color:#1a73e8; border-bottom-color:#1a73e8; }
+    .q-tab-pane { display:none; }
+    .q-tab-pane.active { display:block; }
+
+    /* ── SHT 견적 임포트 ── */
+    .sht-card { background:#fff; border:1px solid #dee2e6; border-radius:12px; padding:22px 24px; margin-bottom:18px; }
+    .sht-card-title { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#6c757d; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+    .sht-dropzone { border:2px dashed #8db4e2; border-radius:10px; padding:36px 20px; text-align:center; cursor:pointer; transition:background .15s, border-color .15s; background:#f8fbff; }
+    .sht-dropzone:hover, .sht-dropzone.drag-over { background:#eef4ff; border-color:#1a73e8; }
+    .sht-dropzone.has-file { border-style:solid; border-color:#28a745; background:#f0fff4; }
+    .col-map-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; }
+    .col-map-item label { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#6c757d; display:block; margin-bottom:4px; }
+    .col-map-item select { width:100%; padding:6px 10px; border:1.5px solid #dee2e6; border-radius:6px; font-size:12px; outline:none; }
+    .col-map-item select:focus { border-color:#1a73e8; }
+    .sht-preview-tbl { font-size:11.5px; border-collapse:collapse; width:100%; }
+    .sht-preview-tbl th { background:#1e2a3a; color:#fff; padding:7px 10px; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
+    .sht-preview-tbl td { padding:6px 10px; border-bottom:1px solid #dee2e6; white-space:nowrap; }
+    .sht-preview-tbl tr:hover td { background:#eef2ff; }
+    .sht-match-ok { color:#28a745; font-weight:700; }
+    .sht-match-warn { color:#e8710a; font-weight:700; }
+    .btn-sht-import { background:#1a73e8; color:#fff; border:none; border-radius:8px; padding:10px 24px; font-size:13px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:8px; transition:.15s; }
+    .btn-sht-import:hover { background:#1558c0; }
+    .btn-sht-import:disabled { opacity:.45; cursor:not-allowed; }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-dark bg-primary px-4">
+    <span class="navbar-brand fw-bold">⚙️ 파트 단가 관리 시스템</span>
+    <div class="d-flex gap-3">
+      <a href="parts-mgmt.html"  class="nav-link text-white">파트 단가 관리</a>
+      <a href="quotation.html"   class="nav-link text-white active">견적 생성</a>
+      <a href="master-fill.html" class="nav-link text-white">마스터 업데이트</a>
+      <a href="shipment.html"    class="nav-link text-white">출하관리</a>
+    </div>
+  </nav>
+
+  <div class="container-fluid p-4">
+
+    <!-- 탭 네비게이션 -->
+    <div class="q-tab-nav">
+      <button class="q-tab-btn active" id="qtab-self-btn" onclick="switchQTab('self')">
+        📊 자체 견적
+      </button>
+      <button class="q-tab-btn" id="qtab-sht-btn" onclick="switchQTab('sht')">
+        📥 SHT 견적
+      </button>
+    </div>
+
+    <!-- ── 탭 1: 자체 견적 ── -->
+    <div id="qtab-self" class="q-tab-pane active">
+
+    <!-- 견적 생성 입력 -->
+    <div class="card mb-4" style="border:none;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.07)">
+      <div class="card-body">
+
+        <div class="row g-3 mb-3">
+          <!-- MES 파일 -->
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold text-muted text-uppercase mb-2" style="letter-spacing:.06em">MES 추출 파일 <span class="text-danger">*</span></label>
+            <div class="drop-zone" id="mes-drop-zone" onclick="document.getElementById('mes-file-input').click()">
+              <input type="file" id="mes-file-input" accept=".xlsx,.xls,.csv">
+              <div id="drop-label">
+                <div style="font-size:2rem;line-height:1">📄</div>
+                <div class="fw-semibold mt-2">드래그하거나 클릭해서 선택</div>
+                <div class="small text-muted mt-1">.xlsx / .xls / .csv</div>
+              </div>
+              <div id="drop-filename" class="fw-semibold text-success d-none"></div>
+            </div>
+          </div>
+          <!-- 마스터 파일 -->
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold text-muted text-uppercase mb-2" style="letter-spacing:.06em">마스터 파일 <span class="text-success fw-normal">(없으면 서버 데이터 자동 사용)</span></label>
+            <div class="drop-zone" id="master-drop-zone" onclick="document.getElementById('master-file-input').click()">
+              <input type="file" id="master-file-input" accept=".xlsx,.xls">
+              <div id="master-drop-label">
+                <div style="font-size:2rem;line-height:1">📋</div>
+                <div class="fw-semibold mt-2">드래그하거나 클릭해서 선택</div>
+                <div class="small text-muted mt-1">.xlsx / .xls</div>
+              </div>
+              <div id="master-drop-filename" class="fw-semibold text-success d-none"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex gap-3 align-items-center">
+          <button class="btn btn-primary fw-semibold px-4" id="gen-btn" onclick="generate()">📊 견적 생성</button>
+        </div>
+
+        <div id="path-error" class="alert alert-danger mt-3 mb-0 d-none"></div>
+      </div>
+    </div>
+
+    <!-- 로딩 -->
+    <div id="loading" class="d-none text-center py-5">
+      <div class="spinner-border text-primary" style="width:3rem;height:3rem;"></div>
+      <div class="mt-3 text-muted" id="loading-msg">분석 중…</div>
+    </div>
+
+    <!-- 결과 -->
+    <div id="results" class="d-none">
+
+      <!-- 요약 카드 -->
+      <div id="summary-section" class="mb-4"></div>
+
+      <!-- 견적 테이블 -->
+      <div class="card mb-4" style="border:none;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.08)">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center py-3"
+             style="border-bottom:1px solid #e9ecef;border-radius:10px 10px 0 0">
+          <span class="fw-bold">📋 견적서 데이터</span>
+          <div class="d-flex align-items-center gap-3">
+            <span id="filter-count" class="small text-muted"></span>
+            <button class="btn btn-sm btn-outline-warning fw-semibold" onclick="openUsageModal()">📊 Usage 등록</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="exportExcel()">📥 엑셀 다운로드</button>
+            <button class="btn btn-sm btn-outline-success" onclick="exportCSV()">📥 CSV</button>
+          </div>
+        </div>
+
+        <!-- 필터 바 -->
+        <div class="filter-wrap d-flex flex-wrap gap-2 align-items-end">
+          <div>
+            <div class="small text-muted mb-1">공정</div>
+            <select class="form-select form-select-sm" id="f-process" onchange="applyFilter()" style="min-width:130px">
+              <option value="">전체</option>
+              <option value="CHEM SOAK">CHEM SOAK</option>
+              <option value="REFURB">REFURB</option>
+              <option value="WIPE DOWN">WIPE DOWN</option>
+            </select>
+          </div>
+          <div>
+            <div class="small text-muted mb-1">수주번호</div>
+            <input type="text" class="form-control form-control-sm font-monospace" id="f-sjbun" placeholder="검색…" oninput="applyFilter()" style="min-width:150px">
+          </div>
+          <div>
+            <div class="small text-muted mb-1">PN</div>
+            <input type="text" class="form-control form-control-sm font-monospace" id="f-pn" placeholder="검색…" oninput="applyFilter()" style="min-width:120px">
+          </div>
+          <div>
+            <div class="small text-muted mb-1">SN</div>
+            <input type="text" class="form-control form-control-sm font-monospace" id="f-sn" placeholder="검색…" oninput="applyFilter()" style="min-width:120px">
+          </div>
+          <button class="btn btn-sm btn-light border" onclick="clearFilter()" style="align-self:flex-end">초기화</button>
+        </div>
+
+        <!-- 테이블 (컬럼 7개로 간소화) -->
+        <div style="overflow-x:auto">
+          <table class="table table-hover mb-0 align-middle" style="font-size:.85rem">
+            <thead style="background:#1e2a3a;color:#fff">
+              <tr>
+                <th class="ps-3" style="width:80px">공정</th>
+                <th style="width:160px">수주번호</th>
+                <th style="width:120px">PN</th>
+                <th style="width:110px">SN</th>
+                <th>교체파트</th>
+                <th class="text-end" style="width:130px">Total USD</th>
+                <th class="text-end pe-3" style="width:140px">Total KRW</th>
+              </tr>
+            </thead>
+            <tbody id="quotation-body"></tbody>
+          </table>
+        </div>
+
+        <!-- 페이지네이션 -->
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top bg-white" style="border-radius:0 0 10px 10px">
+          <span class="small text-muted" id="page-info"></span>
+          <div class="d-flex gap-1" id="page-btns"></div>
+        </div>
+      </div>
+
+      <!-- 확인 필요 -->
+      <div class="card" id="issues-section" style="border:none;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.08)">
+        <div class="card-header d-flex justify-content-between align-items-center py-3"
+             style="background:#fffbea;border-bottom:1px solid #fde68a;border-radius:10px 10px 0 0">
+          <span class="fw-bold">⚠️ 확인 필요 리스트</span>
+          <span class="badge bg-warning text-dark px-3 py-2" id="issue-count-badge" style="font-size:.84rem"></span>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="table mb-0 align-middle" style="font-size:.84rem">
+            <thead style="background:#fef3c7">
+              <tr>
+                <th class="ps-3">수주번호</th>
+                <th>PO No.</th>
+                <th>PN</th>
+                <th>SN</th>
+                <th>이슈 유형</th>
+                <th>상세 내용</th>
+                <th>필요한 조치</th>
+                <th class="pe-3 text-center">수동처리</th>
+              </tr>
+            </thead>
+            <tbody id="issues-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /results -->
+
+    </div><!-- /qtab-self -->
+
+    <!-- ── 탭 2: SHT 견적 ── -->
+    <div id="qtab-sht" class="q-tab-pane">
+
+      <!-- STEP 1: 파일 업로드 -->
+      <div class="sht-card">
+        <div class="sht-card-title">📁 STEP 1 — SHT 견적 데이터 입력</div>
+        <div id="sht-load-status" style="font-size:11px;color:#6c757d;margin-bottom:8px"></div>
+
+        <!-- DRM 파일용 클립보드 붙여넣기 (우선) -->
+        <div style="background:#fff8e1;border:2px solid #ffc107;border-radius:10px;padding:16px 20px;margin-bottom:12px">
+          <div style="font-size:13px;font-weight:700;color:#856404;margin-bottom:8px">📋 DRM 파일인 경우 — Excel에서 복사 후 붙여넣기</div>
+          <div style="font-size:12px;color:#6c757d;margin-bottom:10px">Excel에서 파일 열기 → 데이터 전체 선택(Ctrl+A) → 복사(Ctrl+C) → 아래 버튼 클릭</div>
+          <button class="btn btn-warning btn-sm fw-bold" onclick="pasteFromClipboard()" style="font-size:13px;padding:8px 20px">
+            📋 클립보드에서 붙여넣기 (Ctrl+V 대체)
+          </button>
+        </div>
+
+        <!-- 일반 파일 드래그앤드롭 -->
+        <div class="sht-dropzone" id="sht-dropzone" onclick="document.getElementById('sht-file-input').click()">
+          <input type="file" id="sht-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleShtFile(this.files[0])">
+          <div style="font-size:2.2rem;line-height:1">📄</div>
+          <div style="margin-top:10px;font-size:14px;font-weight:600;color:#6c757d">비DRM 파일 드래그 또는 클릭해서 선택</div>
+          <div style="font-size:11px;color:#adb5bd;margin-top:4px">.xlsx / .xls 지원</div>
+        </div>
+        <div id="sht-file-info" style="margin-top:10px;font-size:12px;color:#6c757d;display:none"></div>
+      </div>
+
+      <!-- STEP 2: 컬럼 매핑 -->
+      <div class="sht-card" id="sht-step2" style="display:none">
+        <div class="sht-card-title">🔧 STEP 2 — 컬럼 매핑 확인
+          <span style="font-size:10px;color:#6c757d;font-weight:400;text-transform:none;letter-spacing:0">자동 감지됨. 잘못된 항목이 있으면 드롭다운으로 수정하세요.</span>
+        </div>
+        <div class="col-map-grid" id="sht-col-map"></div>
+        <div style="margin-top:16px">
+          <button class="btn btn-sm btn-primary" onclick="applyShtColMapping()">
+            👁 미리보기 생성
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 3: 미리보기 + 임포트 -->
+      <div class="sht-card" id="sht-step3" style="display:none">
+        <div class="sht-card-title" style="justify-content:space-between">
+          <div style="display:flex;align-items:center;gap:8px">
+            📋 STEP 3 — 미리보기 후 아래 버튼으로 저장
+            <span id="sht-preview-cnt" style="font-size:11px;color:#6c757d;text-transform:none;letter-spacing:0;font-weight:400"></span>
+          </div>
+        </div>
+        <div id="sht-match-summary" style="margin-bottom:12px;font-size:12px"></div>
+        <div style="overflow-x:auto">
+          <table class="sht-preview-tbl">
+            <thead>
+              <tr>
+                <th>#</th><th>PO</th><th>SN</th><th>PN</th>
+                <th>Total KRW Price</th><th>수주번호 매칭</th>
+              </tr>
+            </thead>
+            <tbody id="sht-preview-tbody"></tbody>
+          </table>
+        </div>
+        <!-- 임포트 버튼: 미리보기 아래에 크게 배치 -->
+        <div style="margin-top:20px;padding:16px;background:#fff8e1;border:2px solid #ffc107;border-radius:10px;text-align:center">
+          <div style="font-size:13px;font-weight:700;color:#856404;margin-bottom:12px">
+            ⚠️ 아직 저장 안 됨 — 아래 버튼을 눌러야 실제로 저장됩니다
+          </div>
+          <button class="btn-sht-import" id="sht-import-btn" onclick="importShtQuote()" style="margin:0 auto;font-size:15px;padding:12px 32px">
+            ☁️ Supabase에 저장 (최종 확정)
+          </button>
+        </div>
+      </div>
+
+      <!-- 임포트 결과 -->
+      <div class="sht-card" id="sht-result" style="display:none">
+        <div class="sht-card-title">✅ 임포트 완료</div>
+        <div id="sht-result-body"></div>
+      </div>
+
+    </div><!-- /qtab-sht -->
+
+  </div><!-- /container-fluid -->
+
+  <!-- 상세 모달 -->
+  <div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content" style="border-radius:12px;border:none">
+        <div class="modal-header py-3" style="background:#1e2a3a;border-radius:12px 12px 0 0">
+          <div>
+            <h5 class="modal-title text-white mb-1" id="detail-title"></h5>
+            <div id="detail-proc-badge"></div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body px-4 py-3">
+          <div class="sec-title">제품 정보</div>
+          <div class="row g-2" id="detail-product"></div>
+          <div class="sec-title">공정 비용</div>
+          <div class="row g-2" id="detail-process"></div>
+          <div class="sec-title">교체파트</div>
+          <table class="table table-sm align-middle mb-0" style="font-size:.84rem">
+            <thead style="background:#f1f3f5">
+              <tr>
+                <th>Part Number</th>
+                <th>구분</th>
+                <th>Description</th>
+                <th class="text-center">수량</th>
+                <th class="text-end">단가 USD</th>
+                <th class="text-end">단가 KRW</th>
+                <th class="text-end">소계 USD</th>
+                <th class="text-end">소계 KRW</th>
+                <th class="text-center">단가구분</th>
+              </tr>
+            </thead>
+            <tbody id="detail-parts-body"></tbody>
+          </table>
+        </div>
+
+        <!-- Resistivity Test (TSV 라인) 추가 항목 -->
+        <div id="detail-addon-wrap" class="d-none px-4 pb-2">
+          <div class="small fw-bold mb-1" style="color:#7c4dff">
+            <span style="display:inline-block;width:10px;height:10px;background:#7c4dff;border-radius:2px;margin-right:4px"></span>
+            추가 서비스 (TSV 라인)
+          </div>
+          <div style="overflow-x:auto">
+            <table class="table table-sm mb-0" style="font-size:.8rem">
+              <thead style="background:#ede7f6">
+                <tr>
+                  <th style="width:40px">구분</th><th>항목</th>
+                  <th colspan="5"></th>
+                  <th class="text-end">USD</th>
+                  <th class="text-end">KRW</th>
+                </tr>
+              </thead>
+              <tbody id="detail-addon-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-footer px-4 py-3" style="background:#f8f9fa;border-radius:0 0 12px 12px">
+          <div class="d-flex gap-4 me-auto flex-wrap">
+            <div>
+              <div class="small text-muted">공정 합계</div>
+              <div class="fw-semibold" id="detail-proc-total"></div>
+            </div>
+            <div>
+              <div class="small text-muted">교체파트 합계</div>
+              <div class="fw-semibold" id="detail-repl-total"></div>
+            </div>
+            <div id="detail-addon-total-wrap">
+              <div class="small text-muted" style="color:#7c4dff">Resistivity Test</div>
+              <div class="fw-semibold" id="detail-addon-total"></div>
+            </div>
+          </div>
+          <div class="text-end">
+            <div class="small text-muted">Total</div>
+            <div class="fw-bold fs-5 text-primary" id="detail-grand-total"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Usage 등록 모달 -->
+  <div class="modal fade" id="usageModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title fw-bold">📊 견적 기반 Usage 등록</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2 mb-3">
+            <div class="col-auto">
+              <label class="form-label small fw-semibold mb-1">기준 날짜</label>
+              <input type="date" class="form-control form-control-sm" id="u-date" style="width:160px">
+            </div>
+            <div class="col">
+              <label class="form-label small fw-semibold mb-1">비고</label>
+              <input type="text" class="form-control form-control-sm" id="u-note" placeholder="예: 2026-07-15 견적분">
+            </div>
+          </div>
+          <div class="mb-2 d-flex align-items-center gap-3">
+            <span class="small fw-semibold">파트별 합산 수량 — 등록할 항목 선택</span>
+            <label class="small text-muted d-flex align-items-center gap-1" style="cursor:pointer">
+              <input type="checkbox" id="u-chk-all" onchange="uToggleAll(this.checked)"> 전체 선택
+            </label>
+          </div>
+          <div style="max-height:380px;overflow-y:auto;border:1px solid #dee2e6;border-radius:6px">
+            <table class="table table-hover table-sm mb-0 align-middle" style="font-size:13px">
+              <thead class="table-dark sticky-top">
+                <tr>
+                  <th style="width:36px"></th>
+                  <th>Part Number</th>
+                  <th>Description</th>
+                  <th class="text-center">이번 수량</th>
+                  <th class="text-center">현재 누적</th>
+                  <th class="text-center">등록 후 누적</th>
+                  <th class="text-center">단가 구분</th>
+                </tr>
+              </thead>
+              <tbody id="u-tbody"></tbody>
+            </table>
+          </div>
+          <div id="u-warn" class="alert alert-warning mt-2 mb-0 py-2 small d-none"></div>
+        </div>
+        <div class="modal-footer">
+          <span class="text-muted small me-auto" id="u-sel-count"></span>
+          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">취소</button>
+          <button class="btn btn-warning btn-sm fw-bold" onclick="saveUsageFromQuotation()">✅ 선택 항목 Usage 등록</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let quotationData = [];
+    let filteredData  = [];
+    let detailModal;
+    let activeCardEl  = null;
+    let currentPage   = 1;
+    const PAGE_SIZE   = 50;
+
+    /* 공정 배지 */
+    function procBadge(p) {
+      const map = {
+        'WIPE DOWN': '<span class="proc-wipe">WIPE DOWN</span>',
+        'CHEM SOAK': '<span class="proc-chem">CHEM SOAK</span>',
+        'REFURB':    '<span class="proc-refurb">REFURB</span>',
+      };
+      return map[p] || `<span class="badge bg-secondary">${p}</span>`;
+    }
+    const ROW_CLS = { 'WIPE DOWN':'row-wipe', 'CHEM SOAK':'row-chem', 'REFURB':'row-refurb' };
+
+    function restoreResult(data) {
+      quotationData = data.quotation;
+      filteredData  = [...quotationData];
+      clearFilter(false);
+      renderSummary(data.summary);
+      renderQuotation(filteredData);
+      renderIssues(data.issues);
+      document.getElementById('results').classList.remove('d-none');
+    }
+
+    /* ── 드래그앤드롭 초기화 ── */
+    function initDrop(dzId, inputId, labelId, nameId) {
+      const dz  = document.getElementById(dzId);
+      const inp = document.getElementById(inputId);
+      inp.addEventListener('change', () => _setFile(dz, inp.files[0], labelId, nameId));
+      dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('dragover'); });
+      dz.addEventListener('dragleave', ()  => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault(); dz.classList.remove('dragover');
+        const f = e.dataTransfer.files[0]; if (!f) return;
+        const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files;
+        _setFile(dz, f, labelId, nameId);
+      });
+    }
+    function _setFile(dz, file, labelId, nameId) {
+      document.getElementById(labelId).classList.add('d-none');
+      const fn = document.getElementById(nameId);
+      fn.textContent = '✅ ' + file.name; fn.classList.remove('d-none');
+      dz.classList.add('has-file');
+    }
+    initDrop('mes-drop-zone',    'mes-file-input',    'drop-label',        'drop-filename');
+    initDrop('master-drop-zone', 'master-file-input', 'master-drop-label', 'master-drop-filename');
+    const _fileInput = document.getElementById('mes-file-input');
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      detailModal = new bootstrap.Modal(document.getElementById('detailModal'));
+      await initData();
+      try {
+        const saved = sessionStorage.getItem('quotation_result');
+        if (saved) restoreResult(JSON.parse(saved));
+      } catch {}
+    });
+
+    function fmt(n, dec=2) { return (n||0).toLocaleString('en',{minimumFractionDigits:dec}); }
+    function fmtKRW(n)      { return (n||0).toLocaleString('ko'); }
+
+    /* ── 견적 생성 ── */
+    async function generate() {
+      const mesFile = _fileInput.files[0];
+      const errDiv  = document.getElementById('path-error');
+      if (!mesFile) {
+        errDiv.textContent = 'MES 파일을 선택해 주세요.';
+        errDiv.classList.remove('d-none'); return;
+      }
+      errDiv.classList.add('d-none');
+      document.getElementById('loading').classList.remove('d-none');
+      document.getElementById('results').classList.add('d-none');
+      document.getElementById('gen-btn').disabled = true;
+      document.getElementById('loading-msg').textContent = '파일 분석 중… (10~30초 소요)';
+      try {
+        const masterFile = document.getElementById('master-file-input').files[0];
+        const data = await generateQuotation(mesFile, masterFile);
+        restoreResult(data);
+        try { sessionStorage.setItem('quotation_result', JSON.stringify(data)); } catch {}
+        if (data.summary.quotationCount === 0 && data.debug) {
+          const d = data.debug;
+          const issueText = Object.entries(d.issueBreakdown||{}).map(([k,v])=>`${k}: ${v}건`).join(' / ') || '없음';
+          errDiv.innerHTML = `<b>⚠️ 견적 0건 — 원인 진단</b><br><br>
+            <b>이슈 내역:</b> ${issueText}<br><br>
+            <b>마스터 수주번호 샘플:</b> [${(d.sampleMasterOrders||[]).join(' | ')}]<br>
+            <b>MES 키값 샘플:</b> [${(d.sampleMesOrders||[]).join(' | ')}]<br>
+            <b>MES 헤더행(${d.mesHeaderRow}행, 컬럼${d.mesOrderCol}):</b> ${d.mesHeader||'없음'}<br><br>
+            <b>마스터파일:</b> 전체 ${d.masterTotalRows}행 → 필터통과 ${d.masterFiltered}행<br>
+            &nbsp;&nbsp;• 수주번호 없어서 제외: ${d.skipNoOrder}행 / 세정일 없어서: ${d.skipNoClnDate}행 / 납기완료 있어서: ${d.skipHasDelivery}행<br>
+            <b>MES 수주건수:</b> ${d.mesGroupCount}건 / <b>파트:</b> ${d.partsCount}개 / <b>공정단가:</b> [${d.processCostKeys.join(', ')||'없음'}]`;
+          errDiv.classList.remove('d-none');
+        }
+      } catch(e) {
+        errDiv.textContent='❌ 오류: '+e.message; errDiv.classList.remove('d-none');
+      } finally {
+        document.getElementById('loading').classList.add('d-none');
+        document.getElementById('gen-btn').disabled = false;
+      }
+    }
+
+    /* ── 필터 ── */
+    function applyFilter() {
+      const proc  = document.getElementById('f-process').value.toUpperCase();
+      const sjbun = document.getElementById('f-sjbun').value.trim().toUpperCase();
+      const pn    = document.getElementById('f-pn').value.trim().toUpperCase();
+      const sn    = document.getElementById('f-sn').value.trim().toUpperCase();
+      filteredData = quotationData.filter(q => {
+        if (proc  && q.process.toUpperCase() !== proc)          return false;
+        if (sjbun && !q.수주번호.toUpperCase().includes(sjbun)) return false;
+        if (pn    && !q.pn.toUpperCase().includes(pn))          return false;
+        if (sn    && !String(q.sn).toUpperCase().includes(sn))  return false;
+        return true;
+      });
+      currentPage = 1;
+      updateFilterCount();
+      renderQuotation(filteredData);
+    }
+
+    function clearFilter(reRender=true) {
+      ['f-process','f-sjbun','f-pn','f-sn'].forEach(id => document.getElementById(id).value='');
+      if (activeCardEl) { activeCardEl.classList.remove('active'); activeCardEl=null; }
+      filteredData = [...quotationData];
+      currentPage  = 1;
+      if (reRender) { updateFilterCount(); renderQuotation(filteredData); }
+    }
+
+    function updateFilterCount() {
+      const t = quotationData.length, s = filteredData.length;
+      document.getElementById('filter-count').textContent =
+        (s < t) ? `${s.toLocaleString()} / ${t.toLocaleString()}건` : `총 ${t.toLocaleString()}건`;
+    }
+
+    /* ── 카드 클릭 ── */
+    function filterByCard(el) {
+      const ftype = el.dataset.ftype, fval = el.dataset.fval;
+      if (activeCardEl && activeCardEl !== el) activeCardEl.classList.remove('active');
+      if (activeCardEl === el) { activeCardEl.classList.remove('active'); activeCardEl=null; clearFilter(); return; }
+      activeCardEl = el;
+      el.classList.add('active');
+      if (ftype === 'all') { clearFilter(true); document.getElementById('quotation-body').closest('.card').scrollIntoView({behavior:'smooth',block:'start'}); return; }
+      if (ftype === 'issues') { document.getElementById('issues-section').scrollIntoView({behavior:'smooth'}); return; }
+      if (ftype === 'proc') {
+        document.getElementById('f-process').value = fval;
+        ['f-sjbun','f-pn','f-sn'].forEach(id => document.getElementById(id).value='');
+        applyFilter();
+        document.getElementById('quotation-body').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
+      }
+    }
+
+    /* ── 요약 카드 ── */
+    function renderSummary(s) {
+      const processCounts = {};
+      quotationData.forEach(q => { processCounts[q.process] = (processCounts[q.process]||0)+1; });
+
+      const BL  = { 'WIPE DOWN':'#6c757d','CHEM SOAK':'#1a73e8','REFURB':'#e8710a' };
+      const COL = { 'WIPE DOWN':'#6c757d','CHEM SOAK':'#1a73e8','REFURB':'#e8710a' };
+
+      function card({id, value, label, valColor, blColor, ftype, fval}) {
+        const clickable = !!ftype;
+        const safeId = 'sc-'+(fval||id||label).replace(/[^a-zA-Z0-9]/g,'_');
+        return `<div style="min-width:130px;flex:1 1 130px;max-width:200px">
+          <div id="${safeId}" class="stat-card ${clickable?'clickable':''}"
+               style="border-left-color:${blColor||'#dee2e6'}"
+               ${clickable?`data-ftype="${ftype}" data-fval="${fval||''}" onclick="filterByCard(this)"`:''}>
+            <div class="stat-val" style="color:${valColor||'#1e2a3a'}">${value}</div>
+            <div class="stat-lbl">${label}</div>
+          </div>
+        </div>`;
+      }
+
+      const row1 = [
+        card({id:'all',    value:s.totalMES.toLocaleString(),       label:'견적 대상 (마스터)',  valColor:'#1a73e8', blColor:'#1a73e8', ftype:'all',    fval:''}),
+        card({id:'auto',   value:s.quotationCount.toLocaleString(), label:'자동 생성 가능', valColor:'#34a853', blColor:'#34a853', ftype:'all',    fval:''}),
+        card({id:'issues', value:s.issueCount.toLocaleString(),     label:'확인 필요',       valColor:'#f9ab00', blColor:'#f9ab00', ftype:'issues', fval:''}),
+        card({id:'usd',    value:`$${fmt(s.totalUSD)}`,             label:'총 견적 USD',    valColor:'#1e2a3a', blColor:'#dee2e6'}),
+        card({id:'krw',    value:`₩${fmtKRW(s.totalKRW)}`,        label:'총 견적 KRW',    valColor:'#1e2a3a', blColor:'#dee2e6'}),
+      ].join('');
+
+      const row2 = Object.entries(processCounts).map(([proc, cnt]) =>
+        card({id:proc, value:cnt.toLocaleString()+'건', label:proc, valColor:COL[proc]||'#1e2a3a', blColor:BL[proc]||'#dee2e6', ftype:'proc', fval:proc})
+      ).join('');
+
+      document.getElementById('summary-section').innerHTML = `
+        <div class="d-flex flex-wrap gap-3 mb-2">${row1}</div>
+        ${row2?`<div class="small text-muted mt-2 mb-1" style="font-weight:700;letter-spacing:.06em;font-size:.68rem;text-transform:uppercase">공정별 클릭 필터</div>
+                <div class="d-flex flex-wrap gap-3">${row2}</div>`:''}`;
+    }
+
+    /* ── 견적 테이블 (페이지네이션) ── */
+    function renderQuotation(list) {
+      const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage-1)*PAGE_SIZE;
+      const page  = list.slice(start, start+PAGE_SIZE);
+
+      const tbody = document.getElementById('quotation-body');
+      if (!page.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-5">조건에 맞는 건이 없습니다.</td></tr>';
+      } else {
+        tbody.innerHTML = page.map(q => {
+          const realIdx = quotationData.indexOf(q);
+          const replText = q.replParts.length
+            ? q.replParts.map(p=>`<span class="font-monospace small">${p.pn}</span><span class="text-muted"> ×${p.qty}</span>`).join('&ensp;')
+            : '<span class="text-muted small">없음</span>';
+          const manualBadge = q.manualChecked
+            ? `<span class="badge bg-warning text-dark ms-1" title="수동 확인 후 포함">⚠️ 수동확인</span>` : '';
+          const hasTsv = (q.addonItems || []).some(a => a.type === 'RESISTIVITY_TEST');
+          const tsvBadge = hasTsv
+            ? `<span class="badge ms-1" style="background:#7c4dff;color:#fff;font-size:10px" title="TSV 라인 — Resistivity Test 포함">TSV</span>` : '';
+          return `<tr class="q-row ${ROW_CLS[q.process]||''}" onclick="showDetail(${realIdx})">
+            <td class="ps-3">${procBadge(q.process)}${manualBadge}${tsvBadge}</td>
+            <td class="font-monospace small">${q.수주번호}</td>
+            <td class="font-monospace small">${q.pn}</td>
+            <td class="font-monospace small">${q.sn}</td>
+            <td class="small">${replText}</td>
+            <td class="text-end small text-muted"><span class="text-secondary">$</span>${fmt(q.totalUSD)}</td>
+            <td class="text-end pe-3 fw-bold text-primary"><span class="text-secondary">₩</span>${fmtKRW(q.totalKRW)}</td>
+          </tr>`;
+        }).join('');
+      }
+
+      /* 페이지 정보 & 버튼 */
+      document.getElementById('page-info').textContent =
+        list.length ? `${start+1}–${Math.min(start+PAGE_SIZE, list.length)} / ${list.length.toLocaleString()}건` : '';
+
+      const btnDiv = document.getElementById('page-btns');
+      if (totalPages <= 1) { btnDiv.innerHTML=''; return; }
+
+      let btns = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>‹</button>`;
+      const range = pageRange(currentPage, totalPages);
+      range.forEach(p => {
+        if (p === '…') btns += `<span class="page-btn" style="cursor:default;color:#aaa">…</span>`;
+        else btns += `<button class="page-btn ${p===currentPage?'active':''}" onclick="goPage(${p})">${p}</button>`;
+      });
+      btns += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>›</button>`;
+      btnDiv.innerHTML = btns;
+    }
+
+    function pageRange(cur, total) {
+      if (total <= 7) return Array.from({length:total},(_,i)=>i+1);
+      const r = [];
+      if (cur > 3)         { r.push(1); if (cur > 4) r.push('…'); }
+      for (let p = Math.max(1,cur-2); p <= Math.min(total,cur+2); p++) r.push(p);
+      if (cur < total-2)   { if (cur < total-3) r.push('…'); r.push(total); }
+      return r;
+    }
+
+    function goPage(p) {
+      const total = Math.ceil(filteredData.length / PAGE_SIZE);
+      if (p < 1 || p > total) return;
+      currentPage = p;
+      renderQuotation(filteredData);
+      document.getElementById('quotation-body').closest('.card').scrollIntoView({behavior:'smooth',block:'start'});
+    }
+
+    /* ── 상세 모달 ── */
+    function showDetail(idx) {
+      const q = quotationData[idx];
+      document.getElementById('detail-title').textContent = q.수주번호;
+      document.getElementById('detail-proc-badge').innerHTML = procBadge(q.process) +
+        `&nbsp;<span class="text-white-50 small ms-2">PO: ${q.po||'누락'}</span>`;
+
+      document.getElementById('detail-product').innerHTML = [
+        ['PN', q.pn], ['SN', q.sn], ['TKM No.', q.tkmNo||'-'], ['PO No.', q.po||'<span class="text-danger">누락</span>'],
+      ].map(([k,v]) => `<div class="col-6 col-md-3">
+        <div class="info-tile"><div class="t-lbl">${k}</div><div class="t-val font-monospace">${v}</div></div>
+      </div>`).join('');
+
+      document.getElementById('detail-process').innerHTML = `
+        <div class="col-6 col-md-3"><div class="info-tile">
+          <div class="t-lbl">공정 유형</div><div class="t-val">${procBadge(q.process)}</div>
+        </div></div>
+        <div class="col-6 col-md-3"><div class="info-tile">
+          <div class="t-lbl">공정 비용 USD</div><div class="t-val">$${fmt(q.processUSD)}</div>
+        </div></div>
+        <div class="col-6 col-md-3"><div class="info-tile">
+          <div class="t-lbl">공정 비용 KRW</div><div class="t-val">₩${fmtKRW(q.processKRW)}</div>
+        </div></div>`;
+
+      const pb = document.getElementById('detail-parts-body');
+      if (!q.replParts.length) {
+        pb.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-3">교체파트 없음</td></tr>';
+      } else {
+        pb.innerHTML = q.replParts.map(p => `<tr>
+          <td class="font-monospace small">${p.pn}</td>
+          <td><span class="badge bg-secondary">${p.partType||'-'}</span></td>
+          <td class="small text-muted">${p.description||'-'}</td>
+          <td class="text-center small">${p.unitSize>1?`${p.mesQty}개 → <strong>${p.qty} set</strong>`:`${p.qty} ${p.unit||'EA'}`}</td>
+          <td class="text-end small">$${fmt(p.unitPriceUSD)}</td>
+          <td class="text-end small">₩${fmtKRW(p.unitPriceKRW)}</td>
+          <td class="text-end fw-semibold">$${fmt(p.totalUSD)}</td>
+          <td class="text-end fw-semibold">₩${fmtKRW(p.totalKRW)}</td>
+          <td class="text-center"><span class="badge ${p.priceStatus==='To-be'?'bg-danger':'bg-success'}">${p.priceStatus}</span></td>
+        </tr>`).join('');
+      }
+
+      // ── Resistivity Test (TSV 라인) 추가 항목 표시 ──────────────────
+      const addonWrap = document.getElementById('detail-addon-wrap');
+      const addonBody = document.getElementById('detail-addon-body');
+      const resistItems = (q.addonItems || []).filter(a => a.type === 'RESISTIVITY_TEST');
+      if (resistItems.length > 0 && addonWrap && addonBody) {
+        addonBody.innerHTML = resistItems.map(a => `<tr>
+          <td><span class="badge" style="background:#7c4dff;color:#fff">TSV</span></td>
+          <td class="small fw-semibold">${a.name}</td>
+          <td colspan="5" class="text-muted small">fab: ${q.fab || '-'}</td>
+          <td class="text-end fw-semibold ${a.usd ? '' : 'text-danger'}">
+            ${a.usd ? '$'+fmt(a.usd) : '<span class="small">단가 미설정</span>'}
+          </td>
+          <td class="text-end fw-semibold ${a.krw ? '' : 'text-danger'}">
+            ${a.krw ? '₩'+fmtKRW(a.krw) : ''}
+          </td>
+        </tr>`).join('');
+        addonWrap.classList.remove('d-none');
+      } else if (addonWrap) {
+        addonBody.innerHTML = '';
+        addonWrap.classList.add('d-none');
+      }
+
+      document.getElementById('detail-proc-total').innerHTML  = `$${fmt(q.processUSD)} <span class="text-muted small">/ ₩${fmtKRW(q.processKRW)}</span>`;
+      document.getElementById('detail-repl-total').innerHTML  = `$${fmt(q.replTotalUSD)} <span class="text-muted small">/ ₩${fmtKRW(q.replTotalKRW)}</span>`;
+      // addon 합계 표시
+      const addonTotalEl = document.getElementById('detail-addon-total');
+      const addonTotalWrap = document.getElementById('detail-addon-total-wrap');
+      if (addonTotalEl && addonTotalWrap) {
+        const at = q.addonTotalUSD || 0;
+        const ak = q.addonTotalKRW || 0;
+        addonTotalWrap.style.display = (at === 0 && ak === 0) ? 'none' : '';
+        addonTotalEl.innerHTML = at > 0
+          ? `$${fmt(at)} <span class="text-muted small">/ ₩${fmtKRW(ak)}</span>`
+          : '<span class="text-muted small">—</span>';
+      }
+      document.getElementById('detail-grand-total').innerHTML = `$${fmt(q.totalUSD)}<br><span class="fs-6">₩${fmtKRW(q.totalKRW)}</span>`;
+      detailModal.show();
+    }
+
+    /* ── 이슈 ── */
+    let issuesData = [];
+
+    function renderIssues(list) {
+      issuesData = list;
+      document.getElementById('issue-count-badge').textContent = list.length+'건';
+      const IC = {
+        '수주번호 매칭 실패':'bg-danger','PN 불일치':'bg-danger','SN 불일치':'bg-warning text-dark',
+        'PO 정보 누락':'bg-warning text-dark','Process 단가 누락':'bg-danger',
+        'Replacement Part 단가 누락':'bg-danger','공정-파트 불일치':'bg-warning text-dark'
+      };
+      const tbody = document.getElementById('issues-body');
+      if (!list.length) {
+        tbody.innerHTML='<tr><td colspan="8" class="text-center text-success py-4">확인 필요 항목이 없습니다. ✅</td></tr>'; return;
+      }
+      tbody.innerHTML = list.map((i, idx) => `<tr>
+        <td class="ps-3 font-monospace small">${i.수주번호}</td>
+        <td class="font-monospace small">${i.po||'-'}</td>
+        <td class="font-monospace small">${i.pn||'-'}</td>
+        <td class="font-monospace small">${i.sn||'-'}</td>
+        <td><span class="badge ${IC[i.issue]||'bg-secondary'}">${i.issue}</span></td>
+        <td class="small">${i.detail}</td>
+        <td class="small text-muted">${i.canManualInclude ? i.action : i.action}</td>
+        <td class="pe-3 text-center">
+          ${i.canManualInclude
+            ? `<button class="btn btn-sm btn-outline-warning" onclick="manualInclude(${idx})">수동 포함</button>`
+            : '-'}
+        </td>
+      </tr>`).join('');
+    }
+
+    function manualInclude(idx) {
+      const issue = issuesData[idx];
+      if (!issue?.canManualInclude || !issue.manualData) return;
+      const d = issue.manualData;
+      const ep = d.excludedPart;
+      if (!confirm(`[${d.수주번호}] ${d.process} 공정에서 제외된 파트\n\n${ep.partType}: ${ep.pn} × ${ep.qty}${ep.unit}\n$${fmt(ep.totalUSD)} / ₩${fmtKRW(ep.totalKRW)}\n\n견적에 수동으로 포함하시겠습니까?`)) return;
+
+      // 이미 견적에 같은 수주번호가 있으면 해당 항목에 파트 추가, 없으면 신규 추가
+      const existing = quotationData.find(q => q.수주번호 === d.수주번호);
+      if (existing) {
+        existing.replParts.push(ep);
+        existing.replTotalUSD += ep.totalUSD;
+        existing.replTotalKRW += ep.totalKRW;
+        existing.totalUSD     += ep.totalUSD;
+        existing.totalKRW     += ep.totalKRW;
+        existing.manualChecked = true;
+      } else {
+        quotationData.push({
+          수주번호: d.수주번호, po: d.po, pn: d.pn, sn: d.sn, tkmNo: d.tkmNo,
+          process: d.process, processName: d.processName,
+          processUSD: d.processUSD, processKRW: d.processKRW,
+          replParts: [ep],
+          replTotalUSD: ep.totalUSD, replTotalKRW: ep.totalKRW,
+          totalUSD: d.processUSD + ep.totalUSD,
+          totalKRW: d.processKRW + ep.totalKRW,
+          manualChecked: true,
+        });
+      }
+
+      // 이슈 목록에서 제거
+      issuesData.splice(idx, 1);
+      filteredData = [...quotationData];
+      renderIssues(issuesData);
+      renderSummary({ totalMES: quotationData.length, quotationCount: quotationData.length, issueCount: issuesData.length,
+        totalUSD: quotationData.reduce((s,q)=>s+q.totalUSD,0), totalKRW: quotationData.reduce((s,q)=>s+q.totalKRW,0) });
+      renderQuotation(filteredData);
+      alert('견적에 포함됐습니다. ⚠️ 수동확인 표시로 구분됩니다.');
+    }
+
+    /* ── 엑셀 다운로드 ── */
+    function exportExcel() {
+      const src = filteredData.length ? filteredData : quotationData;
+      if (!src.length) { alert('내보낼 데이터가 없습니다.'); return; }
+      downloadQuotationExcel(src).catch(e => alert('❌ 오류: ' + e.message));
+    }
+
+    /* ── CSV ── */
+    function exportCSV() {
+      const src = filteredData.length ? filteredData : quotationData;
+      if (!src.length) { alert('내보낼 데이터가 없습니다.'); return; }
+      const rows = [['수주번호','PO No.','PN','SN','TKM No.','공정','공정 USD','공정 KRW','교체파트 PN','교체파트 설명','수량','단가 USD','단가 KRW','소계 USD','소계 KRW','교체파트 합계 USD','교체파트 합계 KRW','Total USD','Total KRW']];
+      for (const q of src) {
+        if (!q.replParts.length) {
+          rows.push([q.수주번호,q.po,q.pn,q.sn,q.tkmNo,q.process,q.processUSD,q.processKRW,'','','','','','','',0,0,q.totalUSD,q.totalKRW]);
+        } else {
+          q.replParts.forEach((p,i) => rows.push([
+            i===0?q.수주번호:'',i===0?q.po:'',i===0?q.pn:'',i===0?q.sn:'',
+            i===0?q.tkmNo:'',i===0?q.process:'',i===0?q.processUSD:'',i===0?q.processKRW:'',
+            p.pn,p.description,p.qty,p.unitPriceUSD,p.unitPriceKRW,p.totalUSD,p.totalKRW,
+            i===0?q.replTotalUSD:'',i===0?q.replTotalKRW:'',i===0?q.totalUSD:'',i===0?q.totalKRW:''
+          ]));
+        }
+      }
+      const csv = rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+      const blob = new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `견적_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    }
+
+    /* ══════════════════════════════════════════
+       Usage 등록 모달
+    ══════════════════════════════════════════ */
+    let usageModalInst = null;
+    let uRows = [];  // { pn, description, qty, cumBefore, cumAfter, threshold, priceType }
+
+    function openUsageModal() {
+      if (!quotationData.length) { alert('먼저 견적을 생성하세요.'); return; }
+
+      // 파트별 수량 합산
+      const qtyMap = {};
+      quotationData.forEach(q => {
+        q.replParts.forEach(p => {
+          qtyMap[p.pn] = (qtyMap[p.pn] || 0) + p.qty;
+        });
+      });
+
+      // 현재 usage 누적 & 파트 단가 정보 조회
+      const parts   = DB.parts.get();
+      const usageDB = DB.usage.get();
+      const partsMap = {};
+      parts.forEach(p => { partsMap[p.part_number] = p; });
+      const cumMap = {};
+      usageDB.forEach(u => { cumMap[u.part_number] = (cumMap[u.part_number] || 0) + u.quantity; });
+
+      uRows = Object.entries(qtyMap).map(([pn, qty]) => {
+        const p         = partsMap[pn] || {};
+        const cumBefore = cumMap[pn] || 0;
+        const cumAfter  = cumBefore + qty;
+        const threshold = p.qty_threshold || 0;
+        const exceeded  = threshold > 0 && cumAfter > threshold;
+        return {
+          pn, qty,
+          description: p.description || '',
+          cumBefore, cumAfter, threshold,
+          crossThreshold: threshold > 0 && cumBefore <= threshold && cumAfter > threshold,
+          priceType: exceeded ? 'To-be' : 'As-is',
+        };
+      }).sort((a, b) => a.pn.localeCompare(b.pn));
+
+      // 날짜 기본값 오늘
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('u-date').value = today;
+      document.getElementById('u-note').value = `${today} 견적분`;
+
+      // 테이블 렌더
+      const tbody = document.getElementById('u-tbody');
+      tbody.innerHTML = uRows.map((r, i) => {
+        const crossBadge = r.crossThreshold
+          ? '<span class="badge bg-danger ms-1">임계 초과!</span>' : '';
+        const cumAfterCls = r.crossThreshold ? 'text-danger fw-bold' : '';
+        return `<tr class="${r.crossThreshold ? 'table-danger' : ''}">
+          <td class="text-center">
+            <input type="checkbox" class="u-chk" data-i="${i}" checked onchange="uUpdateCount()">
+          </td>
+          <td class="font-monospace fw-semibold">${r.pn}</td>
+          <td class="text-muted small">${r.description || '—'}</td>
+          <td class="text-center fw-bold">${r.qty.toLocaleString()}</td>
+          <td class="text-center">${r.cumBefore.toLocaleString()}</td>
+          <td class="text-center ${cumAfterCls}">${r.cumAfter.toLocaleString()}${crossBadge}</td>
+          <td class="text-center">
+            <span class="badge ${r.priceType === 'To-be' ? 'bg-danger' : 'bg-success'}">${r.priceType}</span>
+          </td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('u-chk-all').checked = true;
+      uUpdateCount();
+
+      const crosses = uRows.filter(r => r.crossThreshold);
+      const warn = document.getElementById('u-warn');
+      if (crosses.length) {
+        warn.textContent = `⚠️ ${crosses.map(r => r.pn).join(', ')} — 이번 등록으로 As-is 임계 수량을 초과하여 To-be 단가로 전환됩니다.`;
+        warn.classList.remove('d-none');
+      } else {
+        warn.classList.add('d-none');
+      }
+
+      if (!usageModalInst) usageModalInst = new bootstrap.Modal(document.getElementById('usageModal'));
+      usageModalInst.show();
+    }
+
+    function uToggleAll(checked) {
+      document.querySelectorAll('.u-chk').forEach(c => c.checked = checked);
+      uUpdateCount();
+    }
+
+    function uUpdateCount() {
+      const n = document.querySelectorAll('.u-chk:checked').length;
+      document.getElementById('u-sel-count').textContent = `${n}개 파트 선택됨`;
+    }
+
+    /* ════════════════════════════════════════════
+       SHT 견적 탭 전환
+    ═══════════════════════════════════════════ */
+    function switchQTab(id) {
+      ['self','sht'].forEach(t => {
+        document.getElementById(`qtab-${t}`).classList.toggle('active', t === id);
+        document.getElementById(`qtab-${t}-btn`).classList.toggle('active', t === id);
+      });
+      if (id === 'sht' && !_shtLoaded) loadShtMasterJobs();
+    }
+
+    /* ════════════════════════════════════════════
+       SHT 견적 임포트 — 전역 상태
+    ═══════════════════════════════════════════ */
+    let _shtRawRows    = [];
+    let _shtHeaders    = [];
+    let _shtColMap     = {};
+    let _shtMapped     = [];
+    let _shtSrcFile    = '';
+    let _shtMasterJobs = [];
+    let _shtLoaded     = false;
+    let _nullRows        = [];  // 실제 매핑 오류 행 (컬럼은 있으나 PO+SN 값 없음)
+    let _breakdownSkip   = 0;  // SHT breakdown 행 (col 자체 없음, 정상 제외)
+    let _shtRowDiag      = [];  // 행별 처리 경로 진단
+    let _shtHeaderRowIdx = 0;  // detectShtCols 헤더 행 인덱스 (Excel 행번호 역산용)
+    let _shtRawRowXlRow  = [];  // _shtRawRows[i]에 대응하는 1-based Excel 행 번호
+
+    async function loadShtMasterJobs() {
+      const el = document.getElementById('sht-load-status');
+      if (el) el.textContent = '마스터 데이터 로드 중…';
+      try {
+        const merged = [];
+        const seenKey = new Set();
+        const add = row => {
+          const key = `${row.order_no||''}|${row.sn||''}|${row.po||''}`;
+          if (!seenKey.has(key)) { seenKey.add(key); merged.push(row); }
+        };
+
+        // ① Supabase master_jobs (active batch 기준 전체) + verification_sets
+        // ※ 배치 필터 없으면 날짜별 중복 PO 표시됨 — fetchMasterJobsBatch() 필수
+        const sb = getSB();
+        if (sb) {
+          const [mjRows, vsRes] = await Promise.all([
+            fetchMasterJobsBatch('order_no, po, tkm_no, sn, pn'), // active batch 기준 전체
+            sb.from('verification_sets').select('order_no,po,sn,ptn_no'),
+          ]);
+          mjRows.forEach(r => add({ order_no: r.order_no, po: r.po, tkm_no: r.tkm_no||'', sn: r.sn, pn: r.pn||'' }));
+          (vsRes.data || []).forEach(r => add({ order_no: r.order_no, po: r.po, tkm_no: r.ptn_no||'', sn: r.sn, pn: '' }));
+        }
+
+        // ② master_rows_cache 보충 — 같은 PC에서 견적 생성 후 저장된 마스터 엑셀 (신규 PO 포함)
+        try {
+          const cached = localStorage.getItem('master_rows_cache');
+          if (cached) {
+            const rows = JSON.parse(cached);
+            let cacheCount = 0;
+            for (let i = 2; i < rows.length; i++) {
+              const r   = rows[i];
+              const po  = String(r[8]  || '').trim();
+              const ono = String(r[10] || '').trim();
+              if (!po && !ono) continue;
+              add({ order_no: ono, po, tkm_no: String(r[9]||'').trim(),
+                    sn: String(r[7]||'').trim(), pn: String(r[6]||'').trim() });
+              cacheCount++;
+            }
+            if (el && cacheCount > 0)
+              el.textContent += ` + 캐시 ${cacheCount}건`;
+          }
+        } catch {}
+
+        _shtMasterJobs = merged;
+        _shtLoaded = true;
+        if (el) el.textContent = `DB ${merged.length}건 로드 완료`;
+      } catch(e) {
+        if (el) el.textContent = `마스터 로드 실패: ${e.message}`;
+      }
+    }
+
+    (function setupShtDropzone() {
+      const dz = document.getElementById('sht-dropzone');
+      if (!dz) return;
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault(); dz.classList.remove('drag-over');
+        const f = e.dataTransfer.files[0];
+        if (f) handleShtFile(f);
+      });
+    })();
+
+    async function pasteFromClipboard() {
+      const statusEl = document.getElementById('sht-load-status');
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text.trim()) { statusEl.innerHTML = '<span style="color:#dc3545">클립보드가 비어있습니다. Excel에서 Ctrl+A → Ctrl+C 후 다시 시도하세요.</span>'; return; }
+        const rows = text.trim().split('\n').map(r => r.split('\t').map(c => c.trim()));
+        if (rows.length < 2) { statusEl.innerHTML = '<span style="color:#dc3545">데이터가 부족합니다. Excel에서 전체 선택(Ctrl+A) 후 복사하세요.</span>'; return; }
+        _shtSrcFile = 'clipboard_paste';
+        const _det = detectShtCols(rows, 0);
+        _shtHeaders = rows[_det.headerRowIdx];
+        _shtHeaderRowIdx = _det.headerRowIdx;
+        { const _af = rows.slice(_det.headerRowIdx + 1).map((r, i) => ({ r, xl: _det.headerRowIdx + 2 + i })).filter(x => x.r.some(c => c));
+          _shtRawRows = _af.map(x => x.r); _shtRawRowXlRow = _af.map(x => x.xl); }
+        _shtColMap  = { po: _det.po, sn: _det.sn, pn: _det.pn, price: _det.price };
+
+        const hdrs = _shtHeaders.map((h, i) => `[${i}] ${h}`).filter(s => !s.endsWith('] ')).join(' | ');
+        statusEl.innerHTML = `<span style="color:#28a745">✅ ${_shtRawRows.length}행 읽힘</span><br>
+          <span style="color:#6c757d;font-size:10px">감지된 컬럼: ${hdrs}</span><br>
+          <span style="color:#6c757d;font-size:10px">매핑: PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] KRW=[${_shtColMap.price}] PN=[${_shtColMap.pn}] offset=${_det.offset}</span>`;
+
+        document.getElementById('sht-step2').style.display = 'none';
+        document.getElementById('sht-step3').style.display = 'none';
+        applyShtColMapping(false);
+
+        if (_shtMapped.length === 0) {
+          const firstRow = _shtRawRows[0] ? JSON.stringify(_shtRawRows[0].slice(0, 8)) : '(행 없음)';
+          statusEl.innerHTML = `<span style="color:#dc3545">❌ 데이터 매핑 실패 (0건)<br>
+            감지된 컬럼: PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] KRW=[${_shtColMap.price}]<br>
+            <span style="font-size:10px">첫 행: ${firstRow}</span></span>`;
+          return;
+        }
+        statusEl.innerHTML = `⏳ Supabase 저장 중… (${_shtMapped.length}건)`;
+        await importShtQuote();
+      } catch(e) {
+        statusEl.innerHTML = `<span style="color:#dc3545">클립보드 읽기 실패: ${e.message}<br>브라우저 주소창 왼쪽 자물쇠 → 클립보드 권한 허용 후 재시도</span>`;
+      }
+    }
+
+    async function handleShtFile(file) {
+      if (!file) return;
+      _shtSrcFile = file.name;
+      const dz = document.getElementById('sht-dropzone');
+      dz.classList.add('has-file');
+      document.getElementById('sht-file-info').style.display = 'block';
+      document.getElementById('sht-file-info').textContent = `📄 ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+      document.getElementById('sht-result').style.display = 'none';
+
+      // 마스터 로드 완료 보장 (파일 파싱 전에 반드시 완료)
+      if (!_shtLoaded) await loadShtMasterJobs();
+
+      const buf = await file.arrayBuffer();
+      const wb  = XLSX.read(buf, { type: 'array' });
+      const ws  = wb.Sheets[wb.SheetNames[0]];
+      const all = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      console.log('[SHT 파일 읽기] 시트명:', wb.SheetNames[0], '/ 총 행수:', all.length);
+      all.slice(0, 10).forEach((r, i) => console.log(`  행${i}:`, JSON.stringify(r).slice(0, 200)));
+
+      const isDrmRow = row => row.some(c => /drm|fasoo|encrypted|protected/i.test(String(c)));
+      let hdrIdx = -1;
+      for (let i = 0; i < Math.min(20, all.length); i++) {
+        if (isDrmRow(all[i])) continue;
+        if (all[i].filter(c => String(c).trim()).length >= 2) { hdrIdx = i; break; }
+      }
+      if (hdrIdx === -1) {
+        document.getElementById('sht-load-status').innerHTML =
+          `<span style="color:#dc3545">❌ 파일 데이터를 읽을 수 없습니다. DRM 브릿지가 브라우저 파일 읽기를 지원하지 않을 수 있습니다.<br>Excel에서 열고 → 다른 이름으로 저장(.xlsx) → 그 파일을 올려주세요.</span>`;
+        document.getElementById('sht-file-info').style.display = 'none';
+        return;
+      }
+      const _det = detectShtCols(all, hdrIdx);
+      _shtHeaders = all[_det.headerRowIdx].map(c => String(c).trim());
+      _shtHeaderRowIdx = _det.headerRowIdx;
+      { const _af = all.slice(_det.headerRowIdx + 1).map((r, i) => ({ r, xl: _det.headerRowIdx + 2 + i })).filter(x => x.r.some(c => String(c).trim()));
+        _shtRawRows = _af.map(x => x.r); _shtRawRowXlRow = _af.map(x => x.xl); }
+      _shtColMap  = { po: _det.po, sn: _det.sn, pn: _det.pn, price: _det.price };
+
+      const hdrs = _shtHeaders.map((h, i) => `[${i}]${h}`).filter(s => s.length > 3).join(' | ');
+      document.getElementById('sht-load-status').innerHTML =
+        `⏳ 컬럼 감지 중… PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] KRW=[${_shtColMap.price}]<br>
+        <span style="font-size:10px;color:#6c757d">${hdrs}</span>`;
+
+      applyShtColMapping(false);
+
+      if (_shtMapped.length === 0) {
+        const firstRow = _shtRawRows[0] ? JSON.stringify(_shtRawRows[0].slice(0, 8)) : '(행 없음)';
+        document.getElementById('sht-load-status').innerHTML =
+          `<span style="color:#dc3545">❌ 데이터 매핑 실패 (0건)<br>
+          감지된 컬럼: PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] KRW=[${_shtColMap.price}]<br>
+          <span style="font-size:10px">첫 행 값: ${firstRow}</span></span>`;
+        return;
+      }
+      document.getElementById('sht-load-status').innerHTML = `⏳ Supabase 저장 중… (${_shtMapped.length}건)`;
+      await importShtQuote();
+    }
+
+    // SHT 컬럼 감지: 전체 행 스캔 → 최적 헤더 행 선택 → 데이터 행 값으로 오프셋 보정
+    function detectShtCols(all, startIdx) {
+      const norm = c => String(c).toLowerCase().trim();
+
+      // 1. hdrIdx부터 최대 5행 스캔 → 키워드 점수 최고 행을 헤더로 선정
+      let bestScore = -1, bestRowIdx = startIdx;
+      for (let i = startIdx; i < Math.min(startIdx + 5, all.length); i++) {
+        const h = all[i].map(norm);
+        let score = 0;
+        if (h.some(c => c === 'po')) score += 4;
+        if (h.some(c => c.includes('total krw'))) score += 4;
+        if (h.some(c => c.includes('s/n'))) score += 3;
+        if (h.some(c => c.includes('p/n'))) score += 1;
+        if (score > bestScore) { bestScore = score; bestRowIdx = i; }
+      }
+
+      // 2. 선택된 헤더 행에서 col 인덱스 추출 (exact 우선, 없으면 contains)
+      const hRow = all[bestRowIdx].map(norm);
+      const findIn = (...kws) => {
+        for (const kw of kws) {          // 1단계: 완전 일치
+          const i = hRow.findIndex(s => s === kw);
+          if (i >= 0) return i;
+        }
+        for (const kw of kws) {          // 2단계: 포함 검색
+          const i = hRow.findIndex(s => s.includes(kw));
+          if (i >= 0) return i;
+        }
+        return -1;
+      };
+      let po    = findIn('po');
+      let sn    = findIn('ss s/n', 'ss sn', 's/n');
+      let pn    = findIn('ss p/n', 'material pn', 'p/n');
+      let price = findIn('total krw', 'krw price', 'krw total', 'krw');
+
+      // 3. 데이터 행 (헤더 다음 행부터, 빈 행 제거)
+      const dataRows = all.slice(bestRowIdx + 1).filter(r => r.some(c => String(c).trim()));
+
+      // [Fix 1+3] 각 컬럼을 독립 검증 — PO offset을 SN/PN/Price에 전파하지 않음
+      // [Fix] slice(0,15) 제거 → 전체 dataRows 스캔으로 breakdown 행 이후 main 행도 도달
+      // [Fix 3] 빈도 기반: breakdown 다수여도 main 행 2건 이상이면 탐지 가능하도록 고정
+      const minCount  = 2;
+      const countAt   = (col, pat) =>
+        dataRows.filter(r => pat.test(String(r[col] || '').replace(/[,\s₩$€¥]/g, ''))).length;
+      const resolveCol = (hCol, pattern) => {
+        if (hCol < 0) return hCol;                                   // 헤더 미감지 → 그대로
+        if (countAt(hCol, pattern) >= minCount) return hCol;         // 헤더 col 정확
+        for (let d = 1; d <= 5; d++) {                               // 오프셋 후보 탐색
+          if (countAt(hCol + d, pattern) >= minCount) return hCol + d;
+        }
+        return hCol;                                                  // fallback: 헤더 col
+      };
+      const origPo = po;                                              // 로그용 원본 저장
+      po    = resolveCol(po,    /^\d{10,11}$/);              // PO: 10~11자리 정수, 독립 검증
+      sn    = resolveCol(sn,    /^\d{8,10}$/);               // SN: 8~10자리 정수, 독립 검증
+      pn    = resolveCol(pn,    /^(?!\d+$)[\w\-]{5,}$/);    // PN: 혼합형 5자 이상(순수숫자 제외)
+      price = resolveCol(price, /^\d{4,}$/);                 // Price: 4자리 이상 정수(소수점 없음)
+
+      // [Fix 2] PO 헤더 미감지 시 데이터 스캔으로 직접 찾기
+      //         sn/price는 위에서 resolveCol로 이미 독립 검증됨 → 기준 불일치 없음
+      if (po < 0 && dataRows.length > 0) {
+        const colCount = Math.max(...dataRows.map(r => r.length), 20);
+        let col9 = -1;
+        for (let c = 0; c < colCount; c++) {
+          if (countAt(c, /^\d{10,11}$/) >= minCount) { po = c; break; }
+          if (col9 < 0 && countAt(c, /^\d{8,10}$/) >= minCount) col9 = c;
+        }
+        if (po < 0) po = col9;
+      }
+
+      const offset = origPo >= 0 ? po - origPo : 0;  // 로그/반환용
+
+      console.log(`[SHT 컬럼 감지] headerRow=${bestRowIdx} offset=${offset} PO=${po} SN=${sn} PN=${pn} KRW=${price}`);
+      return { po, sn, pn, price, headerRowIdx: bestRowIdx, offset };
+    }
+
+    function renderShtColMapper() {
+      const fields = [
+        { key: 'po',    label: 'PO 번호',             required: true  },
+        { key: 'sn',    label: 'SN (SS S/N)',          required: true  },
+        { key: 'price', label: 'Total KRW Price (₩)',  required: true  },
+        { key: 'pn',    label: 'PN (부품번호, 선택)',  required: false },
+      ];
+
+      document.getElementById('sht-col-map').innerHTML = fields.map(f => `
+        <div class="col-map-item">
+          <label>${f.label}${f.required ? ' <span style="color:#dc2626">*</span>' : ''}</label>
+          <select id="scm-${f.key}" onchange="_shtColMap['${f.key}']=parseInt(this.value)">
+            ${['(선택 안 함)', ..._shtHeaders].map((hh, i) => {
+              const idx = i - 1;
+              const sel = _shtColMap[f.key] === idx ? ' selected' : '';
+              return `<option value="${idx}"${sel}>${hh}</option>`;
+            }).join('')}
+          </select>
+        </div>`).join('');
+    }
+
+    function applyShtColMapping(showPreview = true) {
+      _shtMapped = []; // 이전 실행 데이터 완전 초기화
+
+      // 드롭다운에서 명시적으로 선택된 값만 반영 (선택 안 함 = -1이면 auto-detect 값 유지)
+      ['po','sn','pn','price'].forEach(k => {
+        const el = document.getElementById(`scm-${k}`);
+        if (el) {
+          const v = parseInt(el.value);
+          if (v >= 0) _shtColMap[k] = v;
+        }
+      });
+
+      const statusEl = document.getElementById('sht-load-status');
+      const setErr = msg => { if (statusEl) statusEl.innerHTML = `<span style="color:#dc3545">❌ ${msg}</span>`; };
+
+      if (_shtColMap.po < 0)    { setErr('PO 번호 컬럼을 감지하지 못했습니다. 파일 헤더(열 제목)를 확인하세요.'); return; }
+      if (_shtColMap.price < 0) { setErr('Total KRW Price 컬럼을 감지하지 못했습니다.'); return; }
+      // SN은 선택 — 없어도 PO+KRW로 거래명세서 생성 가능
+
+      const get = (row, key) => {
+        const idx = _shtColMap[key];
+        if (idx < 0) return '';
+        let v = String(row[idx] || '').trim();
+        if (key === 'po') v = v.replace(/[,\s]/g, '');  // 합병셀 숫자 포맷 정리
+        return v;
+      };
+
+      // ──────────────────────────────────────────────────────────
+      // SHT quotation line 판별 기준
+      // ──────────────────────────────────────────────────────────
+      // SHT 파일에는 세 가지 row 타입이 섞여 있음:
+      //
+      //  [B류 - quotation line]  sn 없음, KRW = 소액 단가 (< 1,000,000)
+      //                          예: KRW=494.43 → 서비스 단가 행 → 포함
+      //
+      //  [A류 - 설명 텍스트]     sn 없음, KRW = 0
+      //                          예: "Clip V1 *15" 텍스트 행 → 제외
+      //
+      //  [C류 - 부품 상세 행]    sn 없음, KRW col에 SN-like 큰 수 (≥ 1,000,000)
+      //                          예: KRW=220511515 (SN번호가 KRW 컬럼에 기재) → 제외
+      //
+      // PO fill-down 전략:
+      //  ① 정방향(forward): 위 행의 PO → 아래 행으로 전파 (기존)
+      //  ② 역방향(backward): B류 행이 PO 대표행 앞에 위치한 경우
+      //     (KRW > 0 AND < 1,000,000 이면서 forward fill 실패 시)
+      //     다음에 나오는 PO를 미리 채워 연결
+      // ──────────────────────────────────────────────────────────
+
+      // 역방향 fill-down 배열 사전 계산
+      const _bwdFillPO = new Array(_shtRawRows.length).fill('');
+      {
+        let _bwd = '';
+        for (let i = _shtRawRows.length - 1; i >= 0; i--) {
+          const v = String(_shtRawRows[i][_shtColMap.po] || '').replace(/[,\s]/g, '').trim();
+          if (v) _bwd = v;
+          _bwdFillPO[i] = _bwd;
+        }
+      }
+
+      let lastPo = '';
+      _nullRows = [];
+      _breakdownSkip = 0;
+      _shtRowDiag = [];
+      _shtMapped = _shtRawRows
+        .map((row, ri) => {
+          const origPo = get(row, 'po');
+          let po = origPo;
+          if (po) lastPo = po; else po = lastPo;    // ① 정방향 fill-down
+          const sn    = get(row, 'sn');
+          const pn    = get(row, 'pn');
+          const krw   = parseFloat(String(get(row, 'price')).replace(/[^0-9.]/g, '')) || 0;
+
+          // ② 역방향 fill-down: B류(소액 단가) 행만 대상
+          //    KRW > 0 AND < 1,000,000 → 서비스 단가 행으로 판단
+          //    이 조건으로 A류(KRW=0)와 C류(KRW=SN-like 큰 수)는 제외됨
+          const _poAfterFwd = po;
+          if (!po && krw > 0 && krw < 1_000_000) po = _bwdFillPO[ri] || '';
+          const isBwdFill = !origPo && po !== '' && po !== _poAfterFwd;
+
+          const _diag = { ri, xlRow: _shtRawRowXlRow[ri] || 0, origPo, filledPo: po, sn, krw, rowLen: row.length, outcome: '?', rawRow: row.slice(), isBwdFill };
+
+          // 헤더 잔여행 제외
+          if (po && /^[a-zA-Z]/.test(po)) {
+            _nullRows.push(`행${ri}: 헤더 잔여 행 제외 (PO="${po}" SN="${sn}")`);
+            _diag.outcome = '헤더잔여행제외'; _shtRowDiag.push(_diag);
+            return null;
+          }
+
+          // PO가 없는 행 → quotation line 아님
+          if (!po) {
+            if (_shtColMap.po >= 0 && row[_shtColMap.po] === undefined) {
+              _breakdownSkip++;
+              _diag.outcome = 'breakdown(col=undefined)';
+            } else {
+              _nullRows.push(`행${ri}: po없음(krw=${krw})`);
+              _diag.outcome = 'breakdown(po없음)';
+            }
+            _shtRowDiag.push(_diag);
+            return null;
+          }
+
+          // PO는 있지만 비-quotation row 제외
+          //  A류: sn 없음 + KRW=0   → 설명 텍스트 행
+          //  C류: sn 없음 + KRW≥1M  → KRW 컬럼에 SN번호가 기재된 부품 상세 행
+          if (!sn && (krw === 0 || krw >= 1_000_000)) {
+            _nullRows.push(`행${ri}: 비quotation(po=${po} sn=(없음) krw=${krw})`);
+            _diag.outcome = krw === 0 ? 'non-quotation(KRW=0)' : 'non-quotation(KRW=SN-like)';
+            _shtRowDiag.push(_diag);
+            return null;
+          }
+
+          const { order_no, reason } = shtLookupResult(po, '', sn, pn);
+          _diag.outcome    = order_no ? `mapped(${order_no})` : `no_order`;
+          _diag.isFillDown = !origPo && po !== '' && !isBwdFill;
+          _shtRowDiag.push(_diag);
+          return { po, sn, pn, krw, order_no, reason };
+        })
+        .filter(Boolean);
+
+      // quotation_amounts_cache: PO 키로 저장 (SN도 보조로 함께 저장)
+      try {
+        const amtCache = JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}');
+        _shtMapped.forEach(r => {
+          const entry = { usd: 0, krw: r.krw, source: 'sht' };
+          if (r.sn && (!amtCache[r.sn] || r.krw > 0)) amtCache[r.sn] = entry;
+          if (r.po && (!amtCache[r.po] || r.krw > 0)) amtCache[r.po] = entry;
+        });
+        localStorage.setItem('quotation_amounts_cache', JSON.stringify(amtCache));
+      } catch {}
+
+      if (showPreview) {
+        renderShtPreview();
+        document.getElementById('sht-step3').style.display = 'block';
+        document.getElementById('sht-step3').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function shtLookupOrderNo(po, ptn, sn, pn) {
+      const r = shtLookupResult(po, ptn, sn, pn);
+      return r.order_no;
+    }
+
+    function shtLookupResult(po, ptn, sn, pn) {
+      const n = v => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+      const nPo = n(po), nSn = n(sn), nPn = n(pn);
+
+      if (_shtMasterJobs.length === 0) {
+        return { order_no: null, reason: '마스터 0건 — Supabase 연결 확인 필요' };
+      }
+
+      // ① SN+PO 매칭
+      if (nSn && nPo) {
+        const hit = _shtMasterJobs.find(j => n(j.sn) === nSn && n(j.po) === nPo);
+        if (hit) return { order_no: hit.order_no, reason: null };
+      }
+      // ② SN만 매칭 (PO 불일치 → 오류, 마스터에서 해당 PO 확인 필요)
+      if (nSn) {
+        const snHits = _shtMasterJobs.filter(j => n(j.sn) === nSn);
+        if (snHits.length > 0) {
+          const poList = [...new Set(snHits.map(j => j.po).filter(Boolean))].join(', ');
+          return { order_no: null, reason: `SN "${sn}" 마스터에 있음 → PO 불일치 (마스터 PO: ${poList})` };
+        }
+        return { order_no: null, reason: `SN "${sn}" 마스터에 없음` };
+      }
+      // ③ PO+PN 매칭
+      if (nPo && nPn) {
+        const hit = _shtMasterJobs.find(j => n(j.po) === nPo && n(j.pn) === nPn);
+        if (hit) return { order_no: hit.order_no, reason: null };
+      }
+      // ④ PO 단독 (1건)
+      if (nPo) {
+        const hits = _shtMasterJobs.filter(j => n(j.po) === nPo);
+        if (hits.length === 1) return { order_no: hits[0].order_no, reason: null };
+        if (hits.length > 1)  return { order_no: null, reason: `PO "${po}" 마스터에 ${hits.length}건 — SN으로 특정 필요` };
+        return { order_no: null, reason: `PO "${po}" 마스터에 없음` };
+      }
+      return { order_no: null, reason: 'SN/PO 값 없음' };
+    }
+
+    function renderShtPreview() {
+      const matched   = _shtMapped.filter(r => r.order_no).length;
+      const unmatched = _shtMapped.length - matched;
+
+      document.getElementById('sht-preview-cnt').textContent =
+        `총 ${_shtMapped.length}건 · 매칭 ${matched}건 · 미매칭 ${unmatched}건`;
+
+      const masterSample = _shtMasterJobs.slice(0, 3).map(j => `SN:${j.sn||'—'} PO:${j.po||'—'}`).join(' / ');
+      const debugLine = `<div style="font-size:10px;color:#6c757d;margin-top:4px">마스터 로드: ${_shtMasterJobs.length}건 | 샘플 → ${masterSample || '없음'}</div>`;
+
+      document.getElementById('sht-match-summary').innerHTML = unmatched
+        ? `<span style="color:#e8710a">⚠ ${unmatched}건 미매칭</span>${debugLine}`
+        : `<span style="color:#28a745;font-weight:700">✅ 전체 ${matched}건 수주번호 매칭 완료</span>`;
+
+      document.getElementById('sht-preview-tbody').innerHTML = _shtMapped.map((r, i) => {
+        let mCls, mTxt;
+        if (r.order_no) {
+          mCls = 'sht-match-ok';
+          mTxt = `✅ ${r.order_no}`;
+        } else {
+          mCls = 'sht-match-warn';
+          const nSn = String(r.sn||'').trim().toUpperCase();
+          const similar = _shtMasterJobs.filter(j =>
+            nSn && (String(j.sn||'').toUpperCase().includes(nSn) || nSn.includes(String(j.sn||'').toUpperCase()))
+          ).slice(0, 2).map(j => `${j.sn}(PO:${j.po})`).join(', ');
+          const reasonTxt = r.reason || '미매칭';
+          const similarTxt = similar ? `<br><span style="color:#888;font-size:10px">마스터 유사: ${similar}</span>` : '';
+          mTxt = `⚠ ${reasonTxt}${similarTxt}`;
+        }
+        return `<tr>
+          <td style="color:#6c757d">${i+1}</td>
+          <td style="font-family:monospace">${r.po||'—'}</td>
+          <td style="font-family:monospace">${r.sn||'—'}</td>
+          <td style="font-family:monospace">${r.pn||'—'}</td>
+          <td style="text-align:right">₩${r.krw.toLocaleString()}</td>
+          <td class="${mCls}" style="font-size:11px;max-width:280px;white-space:normal">${mTxt}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('sht-import-btn').disabled = _shtMapped.length === 0;
+    }
+
+    async function importShtQuote() {
+      const btn = document.getElementById('sht-import-btn');
+      if (btn) { btn.disabled = true; btn.innerHTML = '⏳ 임포트 중…'; }
+
+      const sb = getSB();
+      if (!sb) { alert('Supabase 연결 없음'); btn.disabled = false; btn.innerHTML = '☁️ Supabase에 저장 (최종 확정)'; return; }
+      const today = new Date().toISOString().slice(0, 10);
+      let vsOk = 0, vsSkip = 0, priceOk = 0, extOk = 0, extErr = '', shipNotesOk = 0;
+      const dbgLines = [];
+
+      try {
+        dbgLines.push(`🔍 컬럼 인덱스: PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] KRW=[${_shtColMap.price}]`);
+
+        // ── 단계별 건수 추적 ──────────────────────────────────────
+        const _nqRows = _shtRowDiag.filter(d => d.outcome && d.outcome.startsWith('non-quotation'));
+        const _bdRows2 = _shtRowDiag.filter(d => d.outcome && d.outcome.startsWith('breakdown'));
+        dbgLines.push(`\n── SHT quotation line 파싱 결과 ──`);
+        dbgLines.push(`① 원본 raw rows           : ${_shtRawRows.length}건`);
+        dbgLines.push(`   breakdown(텍스트/빈행)  : -${_bdRows2.length}건`);
+        dbgLines.push(`   비-quotation(A/C류)     : -${_nqRows.length}건 (KRW=0 또는 KRW=SN-like)`);
+        dbgLines.push(`② quotation lines(파싱)   : ${_shtMapped.length}건  ← 원본 견적 line 수`);
+        dbgLines.push(`   역방향fill-down 적용    : ${_shtRowDiag.filter(d => d.isBwdFill).length}건 (PO대표행 앞 B류 서비스행)`);
+        console.log('[SHT Parsing Result]');
+        console.log('  Raw rows        :', _shtRawRows.length);
+        console.log('  Breakdown       :', -_bdRows2.length);
+        console.log('  Non-quotation   :', -_nqRows.length, '(A/C류)');
+        console.log('  Quotation lines :', _shtMapped.length);
+
+        const _diag_noKrw   = _shtMapped.filter(r => !r.krw);
+        const _diag_noSn    = _shtMapped.filter(r => !r.sn);
+        const _diag_noOrder = _shtMapped.filter(r => !r.order_no);
+        const _diag_hasOrder = _shtMapped.filter(r => r.order_no);
+        dbgLines.push(`   KRW=0 행        : ${_diag_noKrw.length}건${_diag_noKrw.length ? ' → ' + _diag_noKrw.map(r => `PO=${r.po}`).join(', ') : ''}`);
+        dbgLines.push(`   SN 없는 행      : ${_diag_noSn.length}건${_diag_noSn.length ? ' → ' + _diag_noSn.map(r => `PO=${r.po}`).join(', ') : ''}`);
+        dbgLines.push(`③ order_no 성공    : ${_diag_hasOrder.length}건`);
+        dbgLines.push(`   order_no 실패   : ${_diag_noOrder.length}건`);
+        _diag_noOrder.forEach(r =>
+          dbgLines.push(`     제외: PO=${r.po} SN=${r.sn||'(없음)'} / 사유: ${r.reason||'알수없음'}`)
+        );
+
+        // ── 행별 처리 경로 + fill-down 분석 ─────────────────────────
+        const _fdRows = _shtRowDiag.filter(d => d.isFillDown);
+        dbgLines.push(`\n── 행별 처리 경로 (전체 ${_shtRowDiag.length}행) ──`);
+        _shtRowDiag.forEach(d => {
+          const pMark = d.origPo ? '직접' : (d.filledPo ? '채움↑' : '없음');
+          dbgLines.push(
+            `행${String(d.ri).padStart(2,' ')}: origPO=${d.origPo||'(빈칸)'}[${pMark}]` +
+            ` SN=${d.sn||'(없음)'} KRW=${d.krw} 길이=${d.rowLen}` +
+            ` → ${d.outcome}${d.isFillDown ? ' ⚠fill-down' : ''}`
+          );
+        });
+        if (_fdRows.length) {
+          dbgLines.push(`\n⚠ breakdown 미포착 (fill-down+SN없음) : ${_fdRows.length}건`);
+          dbgLines.push(`현재 필터 조건  : if (!po && !sn)  ← po는 fill-down 후 값으로 평가`);
+          dbgLines.push(`통과 원인       : origPo='' → fill-down → po=이전PO → !po=false → 필터 통과`);
+
+          // A/B/C 분류
+          const _fdA = _fdRows.filter(d => !d.sn && !d.krw);   // SN없음 + KRW없음
+          const _fdB = _fdRows.filter(d => !d.sn &&  d.krw);   // SN없음 + KRW있음
+          const _fdC = _fdRows.filter(d =>  d.sn &&  d.krw);   // SN있음 + KRW있음
+          dbgLines.push(`\n  A. SN없음 + KRW없음 : ${_fdA.length}건`);
+          dbgLines.push(`  B. SN없음 + KRW있음 : ${_fdB.length}건  ← 실제 데이터 가능성`);
+          dbgLines.push(`  C. SN있음 + KRW있음 : ${_fdC.length}건  ← 실제 데이터`);
+
+          dbgLines.push(`\n── fill-down 행 상세 ──`);
+          _fdRows.forEach(d => {
+            const cls = !d.sn && !d.krw ? 'A' : (!d.sn && d.krw ? 'B' : 'C');
+            const cells = d.rawRow.map((v, ci) => `[${ci}]${v === undefined ? '(X)' : (String(v).trim() || '(빈칸)')}`).join(' ');
+            dbgLines.push(`[${cls}] Excel행${d.xlRow}(ri=${d.ri}): origPO=(빈칸) filledPO=${d.filledPo} SN=${d.sn||'(없음)'} KRW=${d.krw}`);
+            dbgLines.push(`    셀전체: ${cells}`);
+          });
+        }
+
+        // ── 원본 PO vs _shtMapped 비교 ────────────────────────────
+        // col[_shtColMap.po]에 직접 10자리 숫자가 있는 행만 원본 PO로 인정
+        const _rawPOs = _shtRawRows
+          .map(row => String(row[_shtColMap.po] || '').replace(/[,\s]/g, ''))
+          .filter(v => /^\d{9,11}$/.test(v));
+        const _rawPOsUniq  = [...new Set(_rawPOs)];
+        const _mappedPOsUniq = [...new Set(_shtMapped.map(r => r.po).filter(v => v))];
+        const _missingPOs  = _rawPOsUniq.filter(po => !_mappedPOsUniq.includes(po));
+
+        dbgLines.push(`\n── 원본 PO vs _shtMapped ──`);
+        dbgLines.push(`원본 col${_shtColMap.po} 고유 PO : ${_rawPOsUniq.length}건 → ${_rawPOsUniq.join(', ')}`);
+        dbgLines.push(`_shtMapped 고유 PO       : ${_mappedPOsUniq.length}건 → ${_mappedPOsUniq.join(', ')}`);
+        dbgLines.push(`누락 PO                  : ${_missingPOs.length}건 → ${_missingPOs.join(', ')}`);
+
+        // 누락 PO별 탈락 위치 분석
+        if (_missingPOs.length) {
+          dbgLines.push(`\n── 누락 PO 탈락 위치 분석 ──`);
+          _missingPOs.forEach(mpo => {
+            const hits = _shtRawRows
+              .map((row, ri) => ({ row, ri }))
+              .filter(({ row }) => String(row[_shtColMap.po] || '').replace(/[,\s]/g, '') === mpo);
+
+            if (!hits.length) {
+              dbgLines.push(`PO=${mpo}: col${_shtColMap.po}에 원래 값 없음 (fill-down 파생 행) → applyShtColMapping fill-down 후 SN/KRW 확인 필요`);
+              return;
+            }
+            hits.forEach(({ row, ri }) => {
+              const sn2  = _shtColMap.sn    >= 0 ? String(row[_shtColMap.sn]    || '').trim() : '';
+              const krw2 = _shtColMap.price >= 0
+                ? parseFloat(String(row[_shtColMap.price] || '').replace(/[^0-9.]/g, '')) || 0 : 0;
+              const pn2  = _shtColMap.pn    >= 0 ? String(row[_shtColMap.pn]    || '').trim() : '';
+
+              let loc, why;
+              if (/^[a-zA-Z]/.test(mpo)) {
+                loc = 'applyShtColMapping'; why = '헤더 잔여 행 제거 (PO 알파벳 시작)';
+              } else if (!mpo && !sn2) {
+                loc = 'applyShtColMapping'; why = 'PO+SN 모두 없음 제거';
+              } else {
+                // 필터를 통과해 _shtMapped에 있어야 하는데 없는 경우 → lookup 결과 확인
+                const lk = shtLookupResult(mpo, '', sn2, pn2);
+                if (!lk.order_no) {
+                  loc = 'shtLookupResult'; why = lk.reason || '알수없음';
+                } else {
+                  // order_no 있는데 _shtMapped에 없다면 → _shtMapped에 다른 행이 이미 커버
+                  const covered = _shtMapped.find(r => r.po === mpo);
+                  loc = covered ? '_shtMapped 중복(다른 행이 커버)' : '???';
+                  why = covered ? `SN=${covered.sn} order_no=${covered.order_no}` : '재현 불가';
+                }
+              }
+              dbgLines.push(`PO=${mpo} 행${ri}: sn=${sn2||'없음'} krw=${krw2} → [${loc}] ${why}`);
+            });
+          });
+        }
+        // ─────────────────────────────────────────────────────────
+
+        // ── breakdown 제외 행 분석 ──────────────────────────────────
+        {
+          const _bdRows = _shtRowDiag.filter(d => d.outcome && d.outcome.startsWith('breakdown'));
+          dbgLines.push(`\n── breakdown 제외 행 분석 (${_bdRows.length}행) ──`);
+          dbgLines.push(`컬럼맵: PO=[${_shtColMap.po}] SN=[${_shtColMap.sn}] PN=[${_shtColMap.pn}] KRW=[${_shtColMap.price}]`);
+          dbgLines.push(`헤더: ${_shtHeaders.map((h,i)=>`[${i}]${h}`).join(' | ')}`);
+          const firstPoRi = _shtRawRows.findIndex(row =>
+            /^\d{9,11}$/.test(String(row[_shtColMap.po]||'').replace(/[,\s]/g,''))
+          );
+          dbgLines.push(`_shtRawRows 첫 PO 등장: ri=${firstPoRi} (Excel행 ${firstPoRi>=0?_shtRawRowXlRow[firstPoRi]:'없음'}) / 첫 PO 이전 행: ${firstPoRi>=0?firstPoRi:_shtRawRows.length}건\n`);
+          _bdRows.forEach(d => {
+            const dataCols = d.rawRow
+              .map((v,ci) => (v!==undefined && String(v).trim() ? `[${ci}]${_shtHeaders[ci]||('col'+ci)}=${String(v).trim().slice(0,30)}` : null))
+              .filter(Boolean);
+            const hasKrw = d.krw > 0;
+            const hasSn  = !!d.sn;
+            const hasPn  = _shtColMap.pn >= 0 && !!String(d.rawRow[_shtColMap.pn]||'').trim();
+            let cls;
+            if (!dataCols.length)   cls = '완전빈행';
+            else if (hasKrw||hasSn) cls = '★실제SHT라인가능';
+            else if (hasPn)         cls = '▲PN있음';
+            else                    cls = '설명텍스트';
+            const cells = d.rawRow.map((v,ci) =>
+              v===undefined ? `[${ci}](X)` : (String(v).trim() ? `[${ci}]${String(v).trim().slice(0,20)}` : `[${ci}](빈)`)
+            ).join(' ');
+            dbgLines.push(`Excel행${d.xlRow}(ri=${d.ri}) [${d.outcome}] → [${cls}]`);
+            if (dataCols.length) dbgLines.push(`  데이터컬럼: ${dataCols.join(' | ')}`);
+            dbgLines.push(`  전체셀: ${cells}`);
+          });
+          const _bdKrwSn = _bdRows.filter(d => d.krw>0||d.sn).length;
+          const _bdPnOnly= _bdRows.filter(d => !d.krw&&!d.sn&&_shtColMap.pn>=0&&!!String(d.rawRow[_shtColMap.pn]||'').trim()).length;
+          const _bdEmpty = _bdRows.filter(d => !d.rawRow.some(v=>v!==undefined&&String(v).trim())).length;
+          const _bdText  = _bdRows.length - _bdKrwSn - _bdPnOnly - _bdEmpty;
+          dbgLines.push(`\n[breakdown 요약] 전체:${_bdRows.length} | ★실제라인가능(KRW/SN):${_bdKrwSn} | ▲PN만:${_bdPnOnly} | 설명텍스트:${_bdText} | 완전빈행:${_bdEmpty}`);
+        }
+        // ─────────────────────────────────────────────────────────
+
+        const vsRowsRaw = _shtMapped
+          .filter(r => r.order_no)
+          .map(r => ({ order_no: r.order_no, batch_date: today, po: r.po, sn: r.sn||'', ptn_no: '' }));
+
+        // PRIMARY KEY = (order_no, batch_date): 배치 내 중복 row → SN 있는 row 우선 유지
+        const _vsMap = new Map();
+        vsRowsRaw.forEach(r => {
+          const key = `${r.order_no}|${r.batch_date}`;
+          const prev = _vsMap.get(key);
+          if (!prev || (!prev.sn && r.sn)) _vsMap.set(key, r);
+        });
+        const vsRows = [..._vsMap.values()];
+        const vsDup = vsRowsRaw.length - vsRows.length;
+
+        dbgLines.push(`④ vsRowsRaw        : ${vsRowsRaw.length}건`);
+        dbgLines.push(`⑤ dedupe 후 vsRows : ${vsRows.length}건`);
+        if (vsDup) {
+          const _winners = new Set(vsRows);
+          vsRowsRaw.filter(r => !_winners.has(r))
+            .forEach(r => dbgLines.push(`     dedupe 제거: PO=${r.po} SN=${r.sn||'(없음)'} order_no=${r.order_no}`));
+        }
+
+        if (vsRows.length) {
+          const { error } = await sb.from('verification_sets')
+            .upsert(vsRows, { onConflict: 'order_no,batch_date' });
+          if (error) { dbgLines.push(`❌ verification_sets 오류: ${error.message}`); throw error; }
+          vsOk = vsRows.length;
+          dbgLines.push(`⑥ verification_sets 저장: ${vsOk}건${vsDup ? ` (중복 ${vsDup}건 dedupe)` : ''}`);
+        }
+        vsSkip = _shtMapped.length - vsRowsRaw.length;
+        if (vsSkip) dbgLines.push(`   order_no 없어 제외: ${vsSkip}건`);
+
+        // quotation_amounts_cache: 거래명세서가 읽는 KRW 금액 캐시
+        const amtCache = JSON.parse(localStorage.getItem('quotation_amounts_cache') || '{}');
+        _shtMapped.forEach(r => {
+          const entry = { usd: 0, krw: r.krw, source: 'sht' };
+          if (r.sn && (!amtCache[r.sn] || r.krw > 0)) amtCache[r.sn] = entry;
+          if (r.po && (!amtCache[r.po] || r.krw > 0)) amtCache[r.po] = entry;
+        });
+        localStorage.setItem('quotation_amounts_cache', JSON.stringify(amtCache));
+        priceOk = _shtMapped.length;
+        const _cacheKeys = _shtMapped.reduce((n, r) => n + (r.sn ? 1 : 0) + (r.po ? 1 : 0), 0);
+        dbgLines.push(`⑦ quotation_amounts_cache 저장: ${_cacheKeys}개 key (PO+SN 합산)`);
+
+        const shtPos = [...new Set(_shtMapped.map(r => r.po).filter(Boolean))];
+        dbgLines.push(`✅ 저장된 고유 PO: ${shtPos.length}개`);
+        dbgLines.push(`🔑 PO 목록: ${shtPos.join(', ')}`);
+        dbgLines.push(`📋 전체 행: ${priceOk}건 | PO 없는 행: ${_shtMapped.filter(r => !r.po).length}건`);
+        const shipNotesErr = [];
+        for (const po of shtPos) {
+          const { error: ne } = await sb.from('shipments').update({ notes: 'SHT' }).eq('po', po);
+          if (ne) shipNotesErr.push(`${po}: ${ne.message}`);
+          else shipNotesOk++;
+        }
+        extOk = shipNotesOk;
+        dbgLines.push(`✅ shipments.notes=SHT 업데이트: ${shipNotesOk}건 성공`);
+        if (shipNotesErr.length) dbgLines.push(`⚠ 업데이트 실패(PTN 미등록 PO는 정상): ${shipNotesErr.join(' | ')}`);
+
+        try {
+          const extRows = _shtMapped.map(r => ({
+            batch_date: today, po: r.po, ptn_no: '', sn: r.sn||'', pn: r.pn||'',
+            order_no: r.order_no||'', unit_price: r.krw, qty: 1,
+            total_price: r.krw, source_file: _shtSrcFile,
+          }));
+          dbgLines.push(`④ ext_quote_lines 입력 배열: ${extRows.length}건`);
+
+          // localStorage에 저장 (Supabase 테이블 없어도 shipment.html에서 사용 가능)
+          try {
+            localStorage.setItem('sht_quote_lines_cache', JSON.stringify(extRows));
+            dbgLines.push(`④-L localStorage 저장: ${extRows.length}건 ✅`);
+          } catch(le) { dbgLines.push(`⚠ localStorage 저장 실패: ${le.message}`); }
+
+          const { data: _extData, error } = await sb.from('ext_quote_lines').insert(extRows).select('id');
+          if (!error) {
+            extOk = (_extData && _extData.length) ? _extData.length : extRows.length;
+            dbgLines.push(`⑤ ext_quote_lines DB 저장: ${extOk}건 ✅`);
+          } else {
+            extErr = error.message;
+            extOk = extRows.length;
+            dbgLines.push(`ℹ ext_quote_lines DB 없음 (localStorage로 대체): ${extErr}`);
+          }
+        } catch(e) { extErr = e.message; dbgLines.push(`ℹ ext_quote_lines 없음 (무시): ${extErr}`); }
+
+        const _qlOk  = extOk || _shtMapped.length;   // ext_quote_lines 저장 건수 (실패 시 파싱 건수)
+        const _qlSrc = extErr ? '(캐시 저장)' : '(DB 저장)';
+        document.getElementById('sht-result').style.display = 'block';
+        document.getElementById('sht-result-body').innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+            <div style="font-size:14px;font-weight:600;color:#0d6efd">
+              📋 SHT quotation lines: ${_shtMapped.length}건 파싱 완료
+            </div>
+            <div>✅ <b>KRW 금액</b>: ${priceOk}건 캐시 저장 · 컬럼[PO=${_shtColMap.po} SN=${_shtColMap.sn} KRW=${_shtColMap.price}]</div>
+            <div>✅ <b>quotation_lines DB</b>: ${_qlOk}건 ${_qlSrc}${extErr ? ` — <span style="color:#dc3545">${extErr.substring(0,60)}</span>` : ''}</div>
+            <div>✅ <b>바코드 검증 데이터</b> (verification_sets): ${vsOk}건 저장${vsSkip ? ` · ${vsSkip}건 미매칭 제외` : ''}</div>
+            <div>✅ <b>SHT 견적 마킹</b>: ${shipNotesOk}개 PO → 출하관리 즉시 SHT로 인식</div>
+            <details style="margin-top:8px"><summary style="cursor:pointer;font-size:11px;color:#6c757d">▶ 상세 로그</summary>
+              <pre style="font-size:10px;background:#f8f9fa;padding:8px;border-radius:4px;margin-top:4px;white-space:pre-wrap">${dbgLines.join('\n')}</pre>
+            </details>
+            <div style="margin-top:4px">
+              <b>다음 단계:</b> 출하관리 탭에서 해당 PO를 선택 후 거래명세서 생성
+            </div>
+          </div>`;
+        document.getElementById('sht-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const statusEl2 = document.getElementById('sht-load-status');
+        if (statusEl2) statusEl2.innerHTML = `<span style="color:#28a745">✅ 저장 완료: ${priceOk}건 (PO 매핑 완료)</span>`;
+
+      } catch(e) {
+        document.getElementById('sht-result').style.display = 'block';
+        document.getElementById('sht-result-body').innerHTML = `
+          <div style="color:#dc3545;font-weight:700">❌ 임포트 실패: ${e.message}</div>
+          <pre style="font-size:10px;background:#fff3f3;padding:8px;border-radius:4px;margin-top:8px;white-space:pre-wrap">${dbgLines.join('\n')}</pre>`;
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '☁️ Supabase에 임포트'; }
+      }
+    }
+
+    async function saveUsageFromQuotation() {
+      const date = document.getElementById('u-date').value;
+      const note = document.getElementById('u-note').value.trim();
+      if (!date) { alert('날짜를 입력하세요.'); return; }
+
+      const selected = [...document.querySelectorAll('.u-chk:checked')].map(c => uRows[+c.dataset.i]);
+      if (!selected.length) { alert('등록할 항목을 선택하세요.'); return; }
+
+      const sb      = getSB();
+      const usageDB = DB.usage.get();
+      const newId0  = usageDB.length ? Math.max(...usageDB.map(u => u.id || 0)) + 1 : 1;
+
+      const records = selected.map((r, i) => ({
+        id:           newId0 + i,
+        date,
+        part_number:  r.pn,
+        quantity:     r.qty,
+        note:         note || null,
+      }));
+
+      try {
+        if (sb) {
+          const { error } = await sb.from('usage').insert(records);
+          if (error) throw error;
+          const { data } = await sb.from('usage').select('*').order('id');
+          if (data) DB._s('usage', data);
+        } else {
+          const updated = [...usageDB, ...records];
+          DB._s('usage', updated);
+        }
+        usageModalInst.hide();
+        alert(`✅ ${records.length}개 파트 Usage 등록 완료`);
+      } catch(e) {
+        alert('저장 실패: ' + e.message);
+      }
+    }
+  </script>
+</body>
+</html>

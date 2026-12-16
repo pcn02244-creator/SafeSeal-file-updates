@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261215D';
+const CORE_JS_VERSION = '20261216A';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -975,48 +975,41 @@ async function buildMasterFillResult(mesFile, masterFile) {
                      || masterWb.SheetNames[1] || masterWb.SheetNames[0];
     masterRows = XLSX.utils.sheet_to_json(masterWb.Sheets[msName], { header: 1, defval: '' });
   } else {
-    const cached = localStorage.getItem('master_rows_cache');
-    if (cached) {
-      masterRows = JSON.parse(cached);
-    } else {
-      // 캐시 없음 → Supabase master_jobs에서 직접 로드
-      const sbMf = getSB();
-      if (!sbMf) throw new Error('[v20261215B] 마스터파일을 업로드해 주세요. (Supabase 미연결)');
+    // masterFile 없음 → 항상 Supabase master_jobs 최신 로드 (캐시 stale 문제 방지)
+    const sbMf = getSB();
+    if (!sbMf) throw new Error(`[v${CORE_JS_VERSION}] 마스터파일을 업로드해 주세요. (Supabase 미연결)`);
 
-      // 1차: active_batch 기준 조회
-      const activeBatchForFill = getActiveBatch();
-      console.log(`[buildMasterFillResult] fallback 시작 — active_batch: ${activeBatchForFill}`);
-      let allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date');
-      console.log(`[buildMasterFillResult] 1차 조회: ${allMj.length}건 (batch=${activeBatchForFill})`);
+    const activeBatchForFill = getActiveBatch();
+    console.log(`[buildMasterFillResult] Supabase 직접 로드 — active_batch: ${activeBatchForFill}`);
+    let allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date');
+    console.log(`[buildMasterFillResult] 1차 조회: ${allMj.length}건 (batch=${activeBatchForFill})`);
 
-      // 2차: active_batch에 데이터 없으면 Supabase에서 가장 최근 배치 직접 조회
-      let latestBatchDate = '';
-      if (!allMj || !allMj.length) {
-        const { data: latestBatch, error: lbErr } = await sbMf.from('master_jobs')
-          .select('batch_date').order('batch_date', { ascending: false }).limit(1);
-        latestBatchDate = latestBatch?.[0]?.batch_date || '';
-        console.log(`[buildMasterFillResult] 최신 배치 조회: ${latestBatchDate} (err=${lbErr?.message})`);
-        if (latestBatchDate) {
-          allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date', latestBatchDate);
-          console.log(`[buildMasterFillResult] 2차 조회: ${allMj.length}건 (batch=${latestBatchDate})`);
-        }
+    let latestBatchDate = '';
+    if (!allMj || !allMj.length) {
+      const { data: latestBatch, error: lbErr } = await sbMf.from('master_jobs')
+        .select('batch_date').order('batch_date', { ascending: false }).limit(1);
+      latestBatchDate = latestBatch?.[0]?.batch_date || '';
+      console.log(`[buildMasterFillResult] 최신 배치 조회: ${latestBatchDate} (err=${lbErr?.message})`);
+      if (latestBatchDate) {
+        allMj = await fetchMasterJobsBatch('order_no, pn, sn, po, tkm_no, cln_date', latestBatchDate);
+        console.log(`[buildMasterFillResult] 2차 조회: ${allMj.length}건 (batch=${latestBatchDate})`);
       }
+    }
 
-      if (!allMj || !allMj.length) throw new Error(`[v20261215B] 마스터파일을 업로드해 주세요. (master_jobs 데이터 없음 — active=${activeBatchForFill}, latest=${latestBatchDate})`);
+    if (!allMj || !allMj.length) throw new Error(`[v${CORE_JS_VERSION}] 마스터파일을 업로드해 주세요. (master_jobs 데이터 없음 — active=${activeBatchForFill}, latest=${latestBatchDate})`);
 
-      // 가상 masterRows 구성 — 열 인덱스: 6=PN, 7=SN, 8=PO, 9=TKM, 10=order_no, 19=cln_date
-      masterRows = [[], []]; // 더미 헤더 2행
-      for (const job of allMj) {
-        if (!job.order_no) continue;
-        const row = new Array(58).fill('');
-        row[6]  = job.pn       || '';
-        row[7]  = job.sn       || '';
-        row[8]  = job.po       || '';
-        row[9]  = job.tkm_no   || '';
-        row[10] = job.order_no || '';
-        row[19] = job.cln_date || '';
-        masterRows.push(row);
-      }
+    masterRows = [[], []];
+    for (const job of allMj) {
+      if (!job.order_no) continue;
+      const row = new Array(58).fill('');
+      row[6]  = job.pn       || '';
+      row[7]  = job.sn       || '';
+      row[8]  = job.po       || '';
+      row[9]  = job.tkm_no   || '';
+      row[10] = job.order_no || '';
+      // Supabase-only 견적은 cln_date=null → activeBatch로 채워서 필터 통과
+      row[19] = job.cln_date || activeBatchForFill || latestBatchDate;
+      masterRows.push(row);
     }
   }
 
