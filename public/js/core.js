@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216D';
+const CORE_JS_VERSION = '20261216E';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -1106,14 +1106,22 @@ async function buildMasterFillResult(mesFile, masterFile) {
     console.warn('[buildMasterFillResult] partsMap이 비어 있음 — DB.parts.get() 반환값:', parts.length, '건');
   }
 
-  // 헤더 행 로그 출력 — r[7]/r[10]/r[19]/r[20]이 실제 Excel 헤더와 일치하는지 콘솔에서 확인
+  // 헤더 행 탐색 — 단순 row[1] 고정 대신 "SN"/"CLN"/"Delivery" 키워드가 있는 행을 탐색
   {
-    const hdrRow = masterRows[1] || masterRows[0] || [];
-    console.log('[buildMasterFillResult] Master Excel 컬럼 매핑 확인:',
-      `r[6]="${String(hdrRow[6]||'').trim()}"`,  // 기대: PN
-      `r[7]="${String(hdrRow[7]||'').trim()}"`,  // 기대: SN
-      `r[8]="${String(hdrRow[8]||'').trim()}"`,  // 기대: PO
-      `r[9]="${String(hdrRow[9]||'').trim()}"`,  // 기대: TKM No
+    let hdrRow = masterRows[1] || masterRows[0] || [];
+    let hdrRowIdx = 1;
+    for (let _ri = 0; _ri < Math.min(5, masterRows.length); _ri++) {
+      const _r = masterRows[_ri] || [];
+      if (_r.some(c => /CLN|Delivery Date|SN\b/i.test(String(c || '').trim()))) {
+        hdrRow = _r; hdrRowIdx = _ri; break;
+      }
+    }
+    console.log(`[buildMasterFillResult] Master Excel 헤더 행: row[${hdrRowIdx}]`);
+    console.log('[buildMasterFillResult] 컬럼 매핑 확인:',
+      `r[6]="${String(hdrRow[6]||'').trim()}"`,   // 기대: PN
+      `r[7]="${String(hdrRow[7]||'').trim()}"`,   // 기대: SN
+      `r[8]="${String(hdrRow[8]||'').trim()}"`,   // 기대: PO
+      `r[9]="${String(hdrRow[9]||'').trim()}"`,   // 기대: TKM No
       `r[10]="${String(hdrRow[10]||'').trim()}"`, // 기대: 반출번호/수주번호
       `r[15]="${String(hdrRow[15]||'').trim()}"`, // 기대: SHT 여부
       `r[19]="${String(hdrRow[19]||'').trim()}"`, // 기대: CLN Finish Date

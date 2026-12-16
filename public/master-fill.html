@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261216D"></script>
+  <script src="js/core.js?v=20261216E"></script>
   <style>
     body { background:#f0f2f5; }
     .stat-card { background:#fff; border-radius:10px; border-left:4px solid #dee2e6;
@@ -131,6 +131,7 @@
           <span class="fw-bold">업데이트 프리뷰</span>
           <div class="d-flex align-items-center gap-3">
             <span id="preview-count" class="small text-muted"></span>
+            <span class="small text-muted" style="font-size:.72rem">※ 업데이트 목록만 저장 — 원본 마스터파일 미수정</span>
             <button class="btn btn-sm btn-outline-primary" id="excel-btn" onclick="downloadExcel()">📥 엑셀 다운로드</button>
           </div>
         </div>
@@ -195,16 +196,20 @@
       document.getElementById('s-filled').textContent  = s.alreadyFilled.toLocaleString();
       document.getElementById('s-nomatch').textContent = s.noMesMatch.toLocaleString();
       document.getElementById('s-sht').textContent     = (s.wipeShtSkipped||0).toLocaleString();
-      // 미매칭 reason별 세부 건수
+      // 미매칭 reason별 세부 건수 (프리뷰 재생성 시 항상 초기화)
       const d = s.noMesMatchDetail || {};
       const detailEl = document.getElementById('s-nomatch-detail');
-      if (detailEl && s.noMesMatch > 0) {
-        const parts = [];
-        if (d.NOT_ELIGIBLE) parts.push(`날짜조건 ${d.NOT_ELIGIBLE}`);
-        if (d.NO_MATCH)     parts.push(`매칭없음 ${d.NO_MATCH}`);
-        if (d.DUPLICATE)    parts.push(`중복 ${d.DUPLICATE}`);
-        if (d.SN_MISSING)   parts.push(`SN없음 ${d.SN_MISSING}`);
-        detailEl.innerHTML = parts.map(p => `<span style="display:block">${p}</span>`).join('');
+      if (detailEl) {
+        if (s.noMesMatch > 0) {
+          const parts = [];
+          if (d.NOT_ELIGIBLE) parts.push(`날짜조건 ${d.NOT_ELIGIBLE}`);
+          if (d.NO_MATCH)     parts.push(`매칭없음 ${d.NO_MATCH}`);
+          if (d.DUPLICATE)    parts.push(`중복 ${d.DUPLICATE}`);
+          if (d.SN_MISSING)   parts.push(`SN없음 ${d.SN_MISSING}`);
+          detailEl.innerHTML = parts.map(p => `<span style="display:block">${p}</span>`).join('');
+        } else {
+          detailEl.innerHTML = '';
+        }
       }
       document.getElementById('results').classList.remove('d-none');
       filterTable('updates');
