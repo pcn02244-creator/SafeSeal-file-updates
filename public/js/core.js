@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216A';
+const CORE_JS_VERSION = '20261216B';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -1049,7 +1049,8 @@ async function buildMasterFillResult(mesFile, masterFile) {
   // ── MES 헤더 행 + 컬럼 동적 탐색 (generateQuotation과 동일 로직) ──
   // 고정 인덱스(r[2], r[8], r[9])를 사용하면 MES 파일 포맷 변경 시
   // 자재 PN 컬럼을 읽지 못해 typeQtys가 비어 AU가 전체 누락되는 문제를 방지
-  const ORDER_COL_NAMES_MF = ['반입번호', '반출번호', '수주번호'];
+  // 반출번호를 우선 탐색 (사용자 요구: 반출번호+SN 복합 매칭)
+  const ORDER_COL_NAMES_MF = ['반출번호', '반입번호', '수주번호'];
   let mfHeaderRow = 0, mfOrderCol = 3;
   outer_mf: for (let ri = 0; ri < Math.min(10, mesRows.length); ri++) {
     const row = mesRows[ri];
@@ -1067,20 +1068,25 @@ async function buildMasterFillResult(mesFile, masterFile) {
     return def;
   }
   const MF_COL_ORDER   = mfOrderCol;
+  const MF_COL_SN      = _findMesFillCol('SN', 5);
   const MF_COL_PROCESS = _findMesFillCol('SafeSeal타입',  2);
   const MF_COL_MATPN   = _findMesFillCol('사용자재목록', 8);
   const MF_COL_MATQTY  = _findMesFillCol('사용수량목록', 9);
-  console.log(`[buildMasterFillResult] MES 컬럼 탐지 — 헤더행:${mfHeaderRow}, 주문:${MF_COL_ORDER}, 공정:${MF_COL_PROCESS}, 자재PN:${MF_COL_MATPN}, 자재QTY:${MF_COL_MATQTY}`);
+  console.log(`[buildMasterFillResult] MES 컬럼 탐지 — 헤더행:${mfHeaderRow}, 반출번호:${MF_COL_ORDER}, SN:${MF_COL_SN}, 공정:${MF_COL_PROCESS}, 자재PN:${MF_COL_MATPN}, 자재QTY:${MF_COL_MATQTY}`);
 
   const mesByOrder = {};
   for (let i = mfHeaderRow + 1; i < mesRows.length; i++) {
     const r       = mesRows[i];
     const orderNo = String(r[MF_COL_ORDER] || '').trim();
     if (!orderNo) continue;
-    const process = String(r[MF_COL_PROCESS] || '').trim();
-    const matPN   = String(r[MF_COL_MATPN]   || '').trim();
-    const matQty  = parseInt(String(r[MF_COL_MATQTY] || '').replace(/[^0-9]/g, '')) || 1;
-    if (!mesByOrder[orderNo]) mesByOrder[orderNo] = { processType: normalizeProcessKey(process), materials: [] };
+    // SN 추출 (generateQuotation과 동일: "PN SN" 형식에서 SN만 분리)
+    const snRawMf   = String(r[MF_COL_SN] || '').trim();
+    const snSpMf    = snRawMf.indexOf(' ');
+    const mesSn     = snSpMf > 0 ? snRawMf.slice(snSpMf + 1) : snRawMf;
+    const process   = String(r[MF_COL_PROCESS] || '').trim();
+    const matPN     = String(r[MF_COL_MATPN]   || '').trim();
+    const matQty    = parseInt(String(r[MF_COL_MATQTY] || '').replace(/[^0-9]/g, '')) || 1;
+    if (!mesByOrder[orderNo]) mesByOrder[orderNo] = { processType: normalizeProcessKey(process), sn: mesSn, materials: [] };
     if (matPN) mesByOrder[orderNo].materials.push({ pn: matPN, qty: matQty });
   }
   try { localStorage.setItem('mes_order_nos_cache', JSON.stringify(Object.keys(mesByOrder))); } catch {}
@@ -1100,6 +1106,9 @@ async function buildMasterFillResult(mesFile, masterFile) {
   const COL = { AT:45,AU:46,AV:47,AW:48,AX:49,AY:50,AZ:51,BA:52,BB:53,BC:54,BD:55,BE:56,BF:57 };
   const updates=[], alreadyFilled=[], noMesMatch=[], wipeShtSkipped=[];
 
+  // master 복합 맵: { 반출번호 → [{r, sn, idx}] }
+  // 반출번호(r[10]) + SN(r[7]) 모두 일치해야 매칭 (사용자 요구)
+  const masterByOrder = {};
   for (let i = 2; i < masterRows.length; i++) {
     const r       = masterRows[i];
     const orderNo = String(r[10] || '').trim();
@@ -1107,10 +1116,43 @@ async function buildMasterFillResult(mesFile, masterFile) {
     const clnDate  = String(r[19] || '').trim();
     const delivery = String(r[20] || '').trim();
     if (!clnDate || delivery) continue;
-    const rowInfo = { excelRow: i+1, orderNo, pn: String(r[6]||'').trim(), sn: String(r[7]||'').trim(), po: String(r[8]||'').trim(), tkmNo: String(r[9]||'').trim(), clnDate };
+    const sn = String(r[7] || '').trim().replace(/\s/g, '').toUpperCase();
+    if (!masterByOrder[orderNo]) masterByOrder[orderNo] = [];
+    masterByOrder[orderNo].push({ r, sn, idx: i });
+  }
 
-    const mesData = mesByOrder[orderNo];
-    if (!mesData) { noMesMatch.push(rowInfo); continue; }
+  // MES를 primary로 순회 — MES에 있는 반출번호+SN을 기준으로 master와 매칭
+  for (const [mesOrderNo, mesData] of Object.entries(mesByOrder)) {
+    const mesSn      = (mesData.sn || '').replace(/\s/g, '').toUpperCase();
+    const candidates = masterByOrder[mesOrderNo] || [];
+
+    let matched = null;
+    if (candidates.length > 0) {
+      if (mesSn) {
+        // SN이 있으면 반출번호+SN 모두 일치해야 매칭
+        matched = candidates.find(c => c.sn === mesSn) || null;
+      } else {
+        // MES에 SN 없으면 반출번호만으로 첫 번째 후보 사용
+        matched = candidates[0];
+      }
+    }
+
+    if (!matched) {
+      noMesMatch.push({ orderNo: mesOrderNo, pn: '', sn: mesData.sn || '', po: '', tkmNo: '', clnDate: '' });
+      continue;
+    }
+
+    const r = matched.r;
+    const rowInfo = {
+      excelRow: matched.idx + 1,
+      orderNo:  mesOrderNo,
+      pn:       String(r[6]  || '').trim(),
+      sn:       String(r[7]  || '').trim(),
+      po:       String(r[8]  || '').trim(),
+      tkmNo:    String(r[9]  || '').trim(),
+      clnDate:  String(r[19] || '').trim(),
+    };
+
     if (mesData.processType === 'WIPE DOWN' && String(r[15]||'').trim().toUpperCase() === 'SHT') {
       wipeShtSkipped.push({ ...rowInfo, process: mesData.processType }); continue;
     }
