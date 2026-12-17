@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216H';
+const CORE_JS_VERSION = '20261217A';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -1127,7 +1127,7 @@ async function buildMasterFillResult(mesFile, masterFile) {
     );
   }
 
-  const COL = { AT:45,AU:46,AV:47,AW:48,AX:49,AY:50,AZ:51,BA:52,BB:53,BC:54,BD:55,BE:56,BF:57 };
+  const COL = { AT:46,AU:47,AV:48,AW:49,AX:50,AY:51,AZ:52,BA:53,BB:54,BC:55,BD:56,BE:57,BF:58 };
   const updates=[], alreadyFilled=[], noMesMatch=[], wipeShtSkipped=[];
 
   // Master 중심 순회 — v232 방식
