@@ -2,7 +2,7 @@
    core.js — 클라이언트 전용 비즈니스 로직
    데이터 저장: Supabase (localStorage는 세션 캐시)
 ══════════════════════════════════════════════════════ */
-const CORE_JS_VERSION = '20261216G';
+const CORE_JS_VERSION = '20261216H';
 
 const APP_VERSION    = 'v20260707F';
 const EXCHANGE_RATE  = 1511.26;
@@ -234,10 +234,10 @@ async function _drmBridgeParse(file, type) {
   form.append('type', type || 'mes');
   let res;
   try {
-    res = await fetch('http://localhost:3001/drm-convert', { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+    res = await fetch('http://localhost:3001/drm-convert', { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
   } catch(e) {
     const msg = e?.name === 'TimeoutError' || String(e?.message).includes('timed out')
-      ? 'DRM 변환 시간 초과 (60초) — 파일이 너무 크거나 브리지 서버가 응답하지 않습니다'
+      ? 'DRM 변환 시간 초과 (120초) — drm-bridge 서버를 재시작하거나 파일을 xlsx로 저장 후 재시도해 주세요'
       : 'DRM 브리지 연결 오류: ' + e.message;
     throw new Error(msg);
   }
@@ -276,7 +276,10 @@ async function generateQuotation(mesFile, masterFile) {
     mesWb = await _drmBridgeParse(mesFile, 'mes');
   } catch(e) {
     mesWb = await parseExcel(mesFile);
-    if (_isDrmWorkbook(mesWb)) throw new Error('DRM 변환 실패 (' + e.message + '). drm-bridge가 실행 중인지 확인하세요.');
+    if (_isDrmWorkbook(mesWb)) throw new Error(
+      'MES 파일이 DRM 암호화 상태이나 변환 실패: ' + e.message + '\n' +
+      '해결: ① drm-bridge 서버 재시작 후 재시도 ② 파일을 xlsx로 저장 후 재시도'
+    );
   }
   const mesAllRows  = XLSX.utils.sheet_to_json(mesWb.Sheets[mesWb.SheetNames[0]], { header: 1, defval: '' });
 

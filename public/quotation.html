@@ -11,7 +11,7 @@
   <script src="js/supabase.umd.js?v=2385"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="js/core.js?v=20261216G"></script>
+  <script src="js/core.js?v=20261216H"></script>
 
   <style>
     body { background: #f0f2f5; }
@@ -566,7 +566,7 @@
       document.getElementById('loading').classList.remove('d-none');
       document.getElementById('results').classList.add('d-none');
       document.getElementById('gen-btn').disabled = true;
-      document.getElementById('loading-msg').textContent = '파일 분석 중… (10~30초 소요)';
+      document.getElementById('loading-msg').textContent = '파일 분석 중… (DRM 파일은 최대 2분 소요)';
       try {
         const masterFile = document.getElementById('master-file-input').files[0];
         const data = await generateQuotation(mesFile, masterFile);
